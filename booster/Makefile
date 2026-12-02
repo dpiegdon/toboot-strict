@@ -19,7 +19,8 @@ CXXFLAGS   = $(CFLAGS) -std=c++11 -fno-rtti -fno-exceptions
 LFLAGS     = $(ADD_LFLAGS) $(CFLAGS) \
              -nostartfiles \
              -Wl,--gc-sections \
-             -Wl,--no-warn-mismatch,--script=$(LDSCRIPT),--build-id=none
+             -T $(LDSCRIPT) \
+             -Wl,--no-warn-mismatch,--build-id=none
 
 OBJ_DIR    = .obj
 

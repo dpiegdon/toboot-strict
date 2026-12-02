@@ -37,7 +37,8 @@ CFLAGS     = $(ADD_CFLAGS) \
 LFLAGS     = $(ADD_LFLAGS) $(CFLAGS) \
              -nostartfiles \
              -Wl,--gc-sections \
-             -Wl,--no-warn-mismatch,--script=$(LDSCRIPT),--build-id=none
+             -T $(LDSCRIPT) \
+             -Wl,--no-warn-mismatch,--build-id=none
 
 OBJ_DIR    = .obj
 
