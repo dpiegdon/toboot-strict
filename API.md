@@ -9,9 +9,9 @@ Your application binary should have a program header located 0x94 bytes from the
 ````c++
 struct toboot_configuration {
     uint32_t magic;         // Set to 0x907070b2
+    uint16_t reserved_gen;  // Reserved value.  Toboot will set this to the generational counter.
     uint8_t  start;         // The starting page for your program
     uint8_t  config;        // Configuration flags.  Defined below.
-    uint16_t reserved_gen;  // Reserved value.  Toboot will set this to the generational counter.
     uint32_t lock_entry;    // Set to 0x18349420 to prevent the user from entering Toboot manually.
     uint32_t erase_mask_lo; // A bitmask of sectors to erase when updating the program
     uint32_t erase_mask_hi; // A bitmask of sectors to erase when updating the program
@@ -77,6 +77,22 @@ If a bit is 0, then the specified sector will only be erased if it needs program
 To erase all of flash (except Toboot), set this value to 0xffffffff 0xffffffff.  To erase only the minimum number of sectors, set this value to 0x00000000 0x00000000.
 
 You should use this to ensure that sensitive data stores are erased before replacing firmware.  For example, secret keys.
+
+What toboot-strict guarantees about the erase (details and residual cases in the README's security section):
+
+* Every download starts with block 0. Before anything is programmed, it erases the union of the erase masks of **every** valid V2 header in flash, not only the mask of the header that boots. This happens on every download, including one restarted after an error or abort.
+* Pages holding headers are erased after all other pages. A header page is erased only after the header pages it names; when headers name each other in a cycle, the highest page goes first. A power cut at any point therefore leaves every page that still holds data and is named by a header on a lower page named by an intact header, and the next download erases it again. (A page named only by its own header, or only by headers above it, does not have that guarantee; see the README.)
+* A header is only booted if it lies at the start page it declares and not in a page that a header on a lower page names for erasure. Anything else that validates as a header counts for the erase but is never chosen as the installed program.
+* Bits for Toboot's own pages are ignored.
+
+Rules and recommendations for applications that keep secrets:
+
+* **Never store host-controlled data in the 24 bytes at offset 0x94 to 0xAB of any flash page.** That is where a V2 header lives, and Toboot recognises a header by its magic number and an unkeyed hash that anyone can compute. On upstream Toboot such a planted header switches the secure erase off. On toboot-strict it can only add pages to the erase, never remove any, and it is not booted as long as it lies in your storage (pages your own header names for erasure). In a page that no header names, a planted header whose start field equals its page number would be taken for a second program and could be booted: keep everything you write to flash at run time inside your erase mask.
+* Use a V2 header. V1 and legacy applications have no erase mask.
+* Put every page that holds secrets or security state (keys, PIN counters, ...) in the mask, and place that data *above* your header's page (the normal layout).
+* Do not keep secrets in the page that holds your header. If power is cut while that page is being erased, it is the one page the next download may not erase again.
+* Lock the debug interface (SWD); otherwise flash can be read without going through Toboot.
+* toboot-strict clears the RAM it does not use at every reset, but not the boot token and a few words of its own stack. Wiping secrets from RAM before resetting into the bootloader is still good practice, and necessary on upstream Toboot.
 
 ### Generational Counter (*internal use*)
 

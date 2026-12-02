@@ -1,3 +1,6 @@
+/* Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
+ * all unused RAM is cleared at reset.  See CHANGELOG.md. */
+
 #include <stdint.h>
 #include "mcu.h"
 
@@ -28,9 +31,15 @@ static void init_crt(void) {
   /* Relocate data and text sections to RAM */
   memcpy32(&_eflash, &_sdtext, (uint32_t)&_edtext - (uint32_t)&_sdtext);
 
-  /* Clear BSS */
-  uint32_t *dest = &_sbss;
-  while (dest < &_ebss) *dest++ = 0;
+  /* Clear BSS, and with it all other RAM a previous program may have left
+     data in: everything from the end of .dtext up to the stack pointer.
+     The gap before .bss and the space below the stack are unused, and
+     nothing below the stack pointer is live.  Only the boot token (before
+     .dtext) and the few words of stack in use above it are kept. */
+  uint32_t *dest = &_edtext;
+  uint32_t *sp;
+  asm volatile ("mov %0, sp" : "=r" (sp));
+  while (dest < sp) *dest++ = 0;
 
   /* Copy IVT to RAM */
   uint32_t *src = (uint32_t *) &_vectors;

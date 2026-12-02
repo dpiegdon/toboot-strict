@@ -2,7 +2,9 @@ PACKAGE    = toboot
 ADD_CFLAGS =
 ADD_LFLAGS = 
 
-GIT_VERSION= $(shell git describe --tags)
+include ../version.mk
+# Shown in the USB product string; see ../version.mk.
+GIT_VERSION= $(TOBOOT_VERSION)
 TRGT      ?= arm-none-eabi-
 CC         = $(TRGT)gcc
 OBJCOPY    = $(TRGT)objcopy

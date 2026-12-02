@@ -2,6 +2,8 @@
  * Fadecandy DFU Bootloader
  * 
  * Copyright (c) 2013 Micah Elizabeth Scott
+ * Copyright (C) 2026 David Piegdon <dgit@piegdon.de> (changes for
+ * toboot-strict, see CHANGELOG.md)
  * 
  * Permission is hereby granted, free of charge, to any person obtaining a copy of
  * this software and associated documentation files (the "Software"), to deal in
@@ -50,6 +52,9 @@ static struct toboot_state {
     // The current block we're clearing
     uint32_t clear_current;
 
+    // Pages holding headers, cleared after all the others
+    uint64_t clear_hdr;
+
     // This is the address we'll start programming/erasing from after clearing
     uint32_t next_addr;
 
@@ -69,6 +74,11 @@ static dfu_state_t dfu_state = dfuIDLE;
 static dfu_status_t dfu_status = OK;
 static unsigned dfu_poll_timeout = 1;
 
+// Block number the next DFU_DNLOAD must carry.  It is 0 whenever no download
+// is in progress, so every download starts with block 0, which is where the
+// secure erase is done before anything else is written.
+static unsigned dfu_next_block;
+
 static uint32_t dfu_buffer[DFU_TRANSFER_SIZE/4];
 static uint32_t dfu_buffer_offset;
 static uint32_t fl_num_words;
@@ -77,6 +87,10 @@ static uint32_t fl_num_words;
 static uint32_t dfu_target_address;
 
 static void set_state(dfu_state_t new_state, dfu_status_t new_status) {
+    // Anything other than accepting a block (completion, error, abort,
+    // CLRSTATUS) ends the current download.
+    if (new_state != dfuDNLOAD_SYNC)
+        dfu_next_block = 0;
     dfu_state = new_state;
     dfu_status = new_status;
 }
@@ -174,17 +188,41 @@ static void pre_clear_next_block(void) {
     // If there is another sector to clear, do that.
     while (++tb_state.clear_current < 64) {
         if (tb_state.clear_current < 32) {
-            if ((tb_state.clear_lo & (1 << tb_state.clear_current))) {
+            if ((tb_state.clear_lo & (1u << tb_state.clear_current))) {
                 ftfl_begin_erase_sector(tb_state.clear_current * 1024);
                 return;
             }
         }
         else if (tb_state.clear_current < 64) {
-            if ((tb_state.clear_hi & (1 << (tb_state.clear_current & 31)))) {
+            if ((tb_state.clear_hi & (1u << (tb_state.clear_current & 31)))) {
                 ftfl_begin_erase_sector(tb_state.clear_current * 1024);
                 return;
             }
         }
+    }
+
+    // Then the pages holding headers.  Clear first a page that names no
+    // other header page still waiting (highest such page first).  So every
+    // header naming a page stays intact until that page is erased, and a
+    // power cut at any point leaves each page still holding data named by an
+    // intact header: the next download erases it again.  Headers that name
+    // each other in a cycle cannot all be ordered that way; then the highest
+    // page goes first.
+    if (tb_state.clear_hdr) {
+        uint32_t p = 64, pick = 64;
+        while (p--) {
+            if (!(tb_state.clear_hdr & (1ull << p)))
+                continue;
+            if (pick == 64)
+                pick = p;
+            if (!(tb_erase_mask_at_page(p) & tb_state.clear_hdr & ~(1ull << p))) {
+                pick = p;
+                break;
+            }
+        }
+        tb_state.clear_hdr &= ~(1ull << pick);
+        ftfl_begin_erase_sector(pick * 1024);
+        return;
     }
 
     // No more sectors to clear, continue with programming
@@ -228,14 +266,8 @@ bool dfu_download(unsigned blockNum, unsigned blockLength,
         return false;
     }
 
-    // Store more data...
-    memcpy(((uint8_t *)dfu_buffer) + packetOffset, data, packetLength);
-
-    if (packetOffset + packetLength != blockLength) {
-        // Still waiting for more data.
-        return true;
-    }
-
+    // dfu_buffer is the data source of the flash state machine, so it must
+    // not change while a block is still being erased or programmed.
     if (dfu_state != dfuIDLE && dfu_state != dfuDNLOAD_IDLE) {
         // Wrong state! Oops.
         set_state(dfuERROR, errSTALLEDPKT);
@@ -248,27 +280,54 @@ bool dfu_download(unsigned blockNum, unsigned blockLength,
         return false;       
     }
 
+    // Store more data...
+    memcpy(((uint8_t *)dfu_buffer) + packetOffset, data, packetLength);
+
+    if (packetOffset + packetLength != blockLength) {
+        // Still waiting for more data.
+        return true;
+    }
+
     if (!blockLength) {
         // End of download
         set_state(dfuMANIFEST_SYNC, OK);
         return true;
     }
 
+    // Blocks must be numbered 0, 1, 2, ...  Block 0 starts the secure erase,
+    // so a download that starts elsewhere, or skips or repeats blocks, could
+    // write flash without that erase having happened.
+    if (blockNum != dfu_next_block) {
+        set_state(dfuERROR, errADDRESS);
+        return false;
+    }
+
+    // Every block, not only block 0, must lie between the end of Toboot and
+    // the end of flash.  Blocks are page aligned and at most one page long.
+    fl_current_addr = address_for_block(blockNum);
+    extern uint32_t __app_end__;
+    if (fl_current_addr < tb_first_free_address() ||
+        fl_current_addr + DFU_TRANSFER_SIZE > (uint32_t)&__app_end__) {
+        set_state(dfuERROR, errADDRESS);
+        return false;
+    }
+
+    // Pad a trailing partial word with the erased value so that it is
+    // programmed as well.  This also keeps the word count above zero for
+    // blocks shorter than one word; a count of zero would underflow in
+    // ftfl_begin_program_section() and program far past the block.
+    while (blockLength & 3)
+        ((uint8_t *)dfu_buffer)[blockLength++] = 0xff;
+
     // Start programming a block by erasing the corresponding flash sector
     fl_state = flsERASING;
-    fl_current_addr = address_for_block(blockNum);
     fl_num_words = blockLength / 4;
+    dfu_next_block = blockNum + 1;
 
     // If it's the first block, figure out what we need to do in terms of erasing
     // data and programming the new file.
     if (blockNum == 0) {
         const struct toboot_configuration *old_config = tb_get_config();
-
-        // Don't allow overwriting Toboot itself.
-        if (fl_current_addr < tb_first_free_address()) {
-            set_state(dfuERROR, errADDRESS);
-            return false;
-        }
 
         // Calculate generation number and hash
         if (tb_state.version == 2) {
@@ -284,37 +343,40 @@ bool dfu_download(unsigned blockNum, unsigned blockLength,
             tb_sign_config(new_config);
         }
 
-        // If the old configuration requires that certain blocks be erased, do that.
-        tb_state.clear_hi = old_config->erase_mask_hi;
-        tb_state.clear_lo = old_config->erase_mask_lo;
-        tb_state.clear_current = 0;
+        // Clear the union of the erase masks of every valid header in flash
+        // (and of the configuration Toboot booted with), not only the mask of
+        // the header that boots.  Applications may store host-supplied data
+        // that happens to form a valid header; such a header can then add
+        // pages to the erase, but never remove any.
+        uint64_t hdrs = 0;
+        uint64_t mask = ((uint64_t)old_config->erase_mask_hi << 32) | old_config->erase_mask_lo;
+        for (i = tb_first_free_sector(); i < 64; i++) {
+            if (tb_valid_signature_at_page(i) < 0)
+                continue;
+            hdrs |= 1ull << i;
+            mask |= tb_erase_mask_at_page(i);
+        }
+
+        // If the newly-loaded program does not conform to Toboot V2.0, then
+        // delete every existing V2.0 header.  Because of boot priority, we
+        // need to ensure that no V2.0 applications exist on flash.
+        if (tb_state.version < 2)
+            mask |= hdrs;
 
         // Ensure we don't erase Toboot itself
-        for (i = 0; i < tb_first_free_sector(); i++) {
-            if (i < 32)
-                tb_state.clear_lo &= ~(1 << i);
-            else
-                tb_state.clear_hi &= ~(1 << i);
-        }
+        mask &= ~((1ull << tb_first_free_sector()) - 1);
 
-        // If the newly-loaded program does not conform to Toboot V2.0, then look
-        // for any existing programs on the flash and delete those sectors.
-        // Because of boot priority, we need to ensure that no V2.0 applications
-        // exist on flash.
-        if (tb_state.version < 2) {
-            for (i = tb_first_free_sector(); i < 64; i++) {
-                if (tb_valid_signature_at_page(i) < 0)
-                    continue;
-                if (i < 32)
-                    tb_state.clear_lo |= (1 << i);
-                else
-                    tb_state.clear_hi |= (1 << (i - 32));
-            }
-        }
+        // Header pages are cleared last (see pre_clear_next_block()), so all
+        // headers stay intact until every other page they name is erased.
+        tb_state.clear_hdr = mask & hdrs;
+        mask &= ~hdrs;
+        tb_state.clear_lo = (uint32_t)mask;
+        tb_state.clear_hi = (uint32_t)(mask >> 32);
+        tb_state.clear_current = 0;
 
         // If we still have sectors to clear, do that.  Otherwise,
         // go straight into loading the program.
-        if (tb_state.clear_lo || tb_state.clear_hi) {
+        if (mask || tb_state.clear_hdr) {
             tb_state.state = tbsCLEARING;
             tb_state.next_addr = fl_current_addr;
             pre_clear_next_block();

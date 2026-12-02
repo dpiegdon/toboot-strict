@@ -23,3 +23,12 @@ tests/secure-erase/pass-2/.obj/
 tests/secure-erase/pass-2/secure-erase-pass2.bin
 tests/secure-erase/pass-2/secure-erase-pass2.elf
 tests/secure-erase/pass-2/secure-erase-pass2.ihex
+toboot/toboot.dfu
+
+tests/host/build/
+tests/host/build-upstream/
+tests/host/build-previous/
+__pycache__/
+
+# Output of `make release`
+/release/

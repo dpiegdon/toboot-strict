@@ -22,7 +22,7 @@ networking is out of scope for that tutorial.
 This installs all of the necessary configurations to use two-wire debugging to
 flash a `tomu`. After installing OpenOCD you can flash your `tomu` by running
 `sudo openocd -f raspberrypi-native.conf -f tomu-flash.conf`.
-This will flash the prebuilt dfu firmware (located at /prebuilt/toboot.bin) to the tomu.
+This will flash the bootloader built by `make release` (`release/toboot-strict.bin`) to the tomu.
 You may need to write your own interface configuration file for other devices.
 
 [adafruit-tut]: https://learn.adafruit.com/programming-microcontrollers-using-openocd-on-raspberry-pi
