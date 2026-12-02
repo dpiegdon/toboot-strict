@@ -238,7 +238,10 @@ than committed.
 
 ## Updating a Tomu from upstream Toboot to toboot-strict
 
-> **Risk.** This bootloader has been tested in simulation only, not on hardware. A failed or
+> **Risk.** On hardware this bootloader has been through one test, on one Tomu: the update
+> from upstream Toboot, `tests/check_dfu_erase.py`, and installing and running an application
+> (the tomu-fido2 firmware and its hardware test). Everything else, in particular the erase
+> order and its behaviour on power loss, has been tested in simulation only. A failed or
 > interrupted bootloader update leaves the key unusable until it is reflashed through SWD
 > (see [openocd/](openocd/)). Try it on one expendable key first.
 >
