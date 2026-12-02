@@ -1,22 +1,21 @@
+# Prebuilt images
 
-# File formats
+toboot-strict does not keep binaries in the source tree. Upstream Toboot kept
+its v2.0-rc7 images here; they were removed from this fork because they
+contain the erase-mask bypass described in the top-level README.
 
-* `ihex` - Intel Hex file useful for tools like Keil ULINK2 or OpenOCD.
-* `bin`  - Raw binary file can be flashed using OpenOCD, or attached to Booster.
-* `elf`  - Debuggable versions suitable for playing with gdb, or loading with OpenOCD.
-* `dfu`  - Raw binary file with DFU suffix
+To get toboot-strict images, either
 
-# Files
+* download them from the release assets of the toboot-strict release you want
+  (with `SHA256SUMS`), built from the tagged source, or
+* build them yourself with `make release` (see the top-level README). The
+  images are written to `release/`.
 
-## `toboot`
+File formats produced by `make release`:
 
-Current version of toboot DFU-based bootloader.
-
-## `toboot-boosted`
-
-Self-installing version of Toboot.  Flash this using either dfu-util (Toboot) or xmodem (AN0042 bootloader) to move to the newest version of Toboot.
-
-The DFU version was created with the following command:
-
-    cp toboot-boosted.bin toboot-boosted.dfu
-    dfu-suffix --pid 0x70b1 --vid 0x1209 --add ./toboot-boosted.dfu
+* `toboot-strict.bin`: raw image of the bootloader (for OpenOCD/SWD, or for
+  Booster).
+* `toboot-strict.elf`: the same with symbols, for gdb/OpenOCD.
+* `toboot-strict.ihex`: Intel hex of the same.
+* `toboot-strict-boosted.bin` / `.dfu`: self-installing updater (Booster plus
+  the bootloader), to be loaded with `dfu-util -D` onto a running Toboot.
