@@ -4,7 +4,6 @@ ADD_LFLAGS =
 
 TRGT      ?= arm-none-eabi-
 CC         = $(TRGT)gcc
-CXX        = $(TRGT)g++
 OBJCOPY    = $(TRGT)objcopy
 
 LDSCRIPT   = tomu.ld
@@ -15,7 +14,6 @@ CFLAGS     = $(ADD_CFLAGS) \
              -mcpu=cortex-m0plus -mfloat-abi=soft -mthumb \
              -ffunction-sections -fdata-sections -fno-common \
              -fomit-frame-pointer -Os
-CXXFLAGS   = $(CFLAGS) -std=c++11 -fno-rtti -fno-exceptions
 LFLAGS     = $(ADD_LFLAGS) $(CFLAGS) \
              -nostartfiles \
              -Wl,--gc-sections \
@@ -25,12 +23,10 @@ LFLAGS     = $(ADD_LFLAGS) $(CFLAGS) \
 OBJ_DIR    = .obj
 
 CSOURCES   = main.c
-CPPSOURCES = $(wildcard *.cpp)
 ASOURCES   = $(wildcard *.S)
 COBJS      = $(addprefix $(OBJ_DIR)/, $(notdir $(CSOURCES:.c=.o)))
-CXXOBJS    = $(addprefix $(OBJ_DIR)/, $(notdir $(CPPSOURCES:.cpp=.o)))
 AOBJS      = $(addprefix $(OBJ_DIR)/, $(notdir $(ASOURCES:.S=.o)))
-OBJECTS    = $(COBJS) $(CXXOBJS) $(AOBJS)
+OBJECTS    = $(COBJS) $(AOBJS)
 VPATH      = .
 
 QUIET      = @
@@ -45,7 +41,7 @@ $(OBJECTS): | $(OBJ_DIR)
 
 $(TARGET): $(OBJECTS) $(LDSCRIPT)
 	$(QUIET) echo "  LD       $@"
-	$(QUIET) $(CXX) $(OBJECTS) $(LFLAGS) -o $@
+	$(QUIET) $(CC) $(OBJECTS) $(LFLAGS) -o $@
 	$(QUIET) echo "  OBJCOPY  $(PACKAGE).bin"
 	$(QUIET) $(OBJCOPY) -O binary $@ $(PACKAGE).bin
 	$(QUIET) echo "  IHEX     $(PACKAGE).ihex"
@@ -63,10 +59,6 @@ $(OBJ_DIR):
 $(COBJS) : $(OBJ_DIR)/%.o : %.c Makefile
 	$(QUIET) echo "  CC       $<	$(notdir $@)"
 	$(QUIET) $(CC) -c $< $(CFLAGS) -o $@ -MMD
-
-$(OBJ_DIR)/%.o: %.cpp
-	$(QUIET) echo "  CXX      $<	$(notdir $@)"
-	$(QUIET) $(CXX) -c $< $(CXXFLAGS) -o $@ -MMD
 
 $(OBJ_DIR)/%.o: %.S
 	$(QUIET) echo "  AS       $<	$(notdir $@)"
