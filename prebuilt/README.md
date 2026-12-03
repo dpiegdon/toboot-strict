@@ -2,7 +2,7 @@
 
 toboot-strict does not keep binaries in the source tree. Upstream Toboot kept
 its v2.0-rc7 images here; they were removed from this fork because they
-contain the erase-mask bypass described in the top-level README.
+contain the erase-mask bypass described in DESIGN.md.
 
 To get toboot-strict images, either
 

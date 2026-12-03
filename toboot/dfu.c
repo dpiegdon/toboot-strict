@@ -47,7 +47,7 @@
  *    loss only sets some bits, which can leave a damaged page 8 whose header
  *    still checks out.  To turn the 0 back into the magic or the marker it
  *    would have to set exactly the 14 bits of the pattern and none of the
- *    other 18 (see the README for how unlikely that is).
+ *    other 18 (see DESIGN.md for how unlikely that is).
  *  - Blocks 0, 1, 2, ... are programmed (and read back) at the DFU_GETSTATUS
  *    after their DFU_DNLOAD, into pages known to be blank.  The one
  *    exception is the "commit word", which no block writes: for a page-8

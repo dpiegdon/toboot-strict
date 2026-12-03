@@ -9,8 +9,8 @@ All notable changes of toboot-strict, the fork of Toboot started from upstream c
 
 ## v2.0-rc7+toboot-strict.2 (unreleased)
 
-Not compatible with Toboot's conventions any more; see the README's
-"Compatibility" section. Not yet run on hardware.
+Not compatible with Toboot's conventions any more; see "How it
+differs from Toboot" in the README.
 
 ### Changed (interface; specified in API.md)
 
