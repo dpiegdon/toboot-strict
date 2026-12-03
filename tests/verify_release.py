@@ -3,13 +3,18 @@
 # Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
 """Structural checks of the release images built by `make release`.
 
-Checks that the boosted updater is exactly what booster/main.c expects at
-run time (booster program, then struct booster_data {payload_size, xxhash32},
-then the payload) and that the payload is byte-identical to the released
-Toboot image; that the .dfu file is the .bin plus a valid DFU suffix for
-1209:70b1; and that the Toboot image carries the expected version string and
-still ends below the first free page of upstream v2.0-rc7 (page 6), so that
-applications placed right after upstream Toboot keep working.
+* The bootloader image: its length matches the link, it fits into pages
+  0..7 (the application area starts at page 8), enough RAM is left for the
+  stack, its own header at 0x94, and the USB product string reads
+  "toboot-strict (0) <version>".
+* The boosted updater: linked at 0x4000 with a Toboot V2 header, start 16,
+  so that upstream Toboot, toboot-strict.1 and toboot-strict.2 all install
+  it at page 16 (for toboot-strict.2 this is checked against a model of its
+  block-0 rule); it carries a byte-identical copy of the bootloader with the
+  correct length and xxHash, laid out the way booster/main.c expects, and
+  passes the booster's own checks of the payload (size within pages 0..7,
+  plausible vectors).
+* The .dfu file is the .bin plus a valid DFU suffix for 1209:70b1.
 
 Usage: verify_release.py --name NAME --version VERSION
                          --booster booster.bin --booster-elf booster.elf DIR
@@ -23,10 +28,14 @@ import zlib
 
 BOOSTER_SEED = 0x68D9D190
 V2_MAGIC = 0x907070B2
+STRICT_MAGIC = 0x57C7B002
 PAGE = 1024
 FLASH_SIZE = 65536
-APP_BASE = 0x4000
-UPSTREAM_FIRST_FREE_PAGE = 6
+APP_PAGE = 8
+APP_BASE = APP_PAGE * PAGE
+RAM_START, RAM_END = 0x20000008, 0x20002000
+MIN_STACK = 512
+BOOSTER_BASE = 0x4000
 
 P1, P2, P3, P4, P5 = 2654435761, 2246822519, 3266489917, 668265263, 374761393
 M32 = 0xFFFFFFFF
@@ -86,6 +95,25 @@ def nm(elf):
     return syms
 
 
+def strict_block0_page(b0):
+    """Model of toboot-strict's block-0 rule (tb_image_page()): 8, 16 or 0."""
+    sp, entry = struct.unpack_from("<II", b0, 0)
+    magic, _gen, start = struct.unpack_from("<IHB", b0, 0x94)
+    v1 = struct.unpack_from("<I", b0, 0x98)[0]
+    if magic == STRICT_MAGIC:
+        page = 8 if start == 8 else 0
+    elif magic == V2_MAGIC:
+        page = 16 if start == 16 else 0
+    elif v1 & 0xFFFF == 0x6FB0 and (v1 >> 16) & 0xFF != 16:
+        page = 0
+    else:
+        page = 16
+    # the reset vector must lie in the program's own part of the flash
+    if not (page and RAM_START <= sp <= RAM_END and page * PAGE <= entry < FLASH_SIZE):
+        return 0
+    return page
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True)
@@ -99,56 +127,77 @@ def main():
     check(xxh32(b"") == 0x02CC5D05, "xxh32 implementation self-test")
 
     tb = open(os.path.join(a.dir, a.name + ".bin"), "rb").read()
-    elf = os.path.join(a.dir, a.name + ".elf")
     boosted = open(os.path.join(a.dir, a.name + "-boosted.bin"), "rb").read()
     dfu = open(os.path.join(a.dir, a.name + "-boosted.dfu"), "rb").read()
     booster = open(a.booster, "rb").read()
 
-    # --- Toboot image -------------------------------------------------
-    s = nm(elf)
+    # --- Bootloader image ---------------------------------------------
+    s = nm(os.path.join(a.dir, a.name + ".elf"))
     image_end = s["_eflash"] + (s["_edtext"] - s["_sdtext"])
-    first_free = (image_end + PAGE - 1) // PAGE
-    print("      toboot image: %d bytes, tb_first_free_address() = %#x (page %d)"
-          % (len(tb), first_free * PAGE, first_free))
-    print("      RAM: .dtext ends %#x, .bss %#x..%#x, %d bytes left for the stack"
-          % (s["_edtext"], s["_sbss"], s["_ebss"], 0x20002000 - s["_ebss"]))
-    check(len(tb) == image_end, "toboot.bin length matches the linked image (_eflash + .dtext)")
-    check(first_free == UPSTREAM_FIRST_FREE_PAGE,
-          "Toboot ends in page %d like upstream v2.0-rc7 (apps may start at page %d)"
-          % (UPSTREAM_FIRST_FREE_PAGE - 1, UPSTREAM_FIRST_FREE_PAGE))
-    check(len(tb) <= s["__bl_end__"], "Toboot fits in its 8 KiB bootloader region")
+    stack = RAM_END - s["_ebss"]
+    print("      bootloader image: %d bytes (%d of 8 pages, %d bytes to spare); "
+          "RAM: .dtext ends %#x, .bss %#x..%#x, %d bytes left for the stack"
+          % (len(tb), (len(tb) + PAGE - 1) // PAGE, APP_BASE - len(tb),
+             s["_edtext"], s["_sbss"], s["_ebss"], stack))
+    check(len(tb) == image_end, "bootloader length matches the linked image (_eflash + .dtext)")
+    check(len(tb) <= APP_BASE, "bootloader fits into pages 0..7 (below 0x2000)")
+    check(s["__app_start__"] == APP_BASE, "application area starts at 0x2000 in the link")
+    check(stack >= MIN_STACK, "at least %d bytes of RAM left for the stack" % MIN_STACK)
+    # Code that runs while the flash is being written or erased must not be
+    # in flash (the USB interrupt entry, in .startup, is the known exception:
+    # it stalls until an erase is done).  Static functions may be inlined and
+    # then have no symbol; those present must be in RAM.
+    for f in ("program", "msc_wait", "invalidate", "page_blank", "dfu_getstatus",
+              "dfu_download", "end_download", "updater", "memcpy"):
+        if f in s:
+            check(s[f] >= 0x20000000, "%s runs from RAM (%#x)" % (f, s[f]))
+    check("MSC_Handler" not in s, "no flash interrupt handler is linked")
     magic, gen = struct.unpack_from("<IH", tb, 0x94)
-    check(magic == V2_MAGIC and gen == 0x6FB0, "Toboot's own header at 0x94 (V2 magic, V1 compat)")
-    product = ("Tomu Bootloader (0) " + a.version).encode("utf-16-le")
+    check(magic == V2_MAGIC and gen == 0x6FB0, "bootloader's own header at 0x94 (as upstream)")
+    product = ("toboot-strict (0) " + a.version).encode("utf-16-le")
     idx = tb.find(product)
     check(idx >= 2 and tb[idx - 2] == 2 + len(product) and tb[idx - 1] == 3,
-          "USB product string descriptor reads 'Tomu Bootloader (0) %s'" % a.version)
+          "USB product string descriptor reads 'toboot-strict (0) %s'" % a.version)
     check(2 + len(product) <= 255, "product string descriptor fits bLength")
 
     # --- Boosted updater ----------------------------------------------
     hdr = len(booster)
-    check(boosted[:hdr] == booster, "boosted image starts with booster.bin")
-    bsyms = nm(a.booster_elf)
-    check(bsyms["booster_data"] == APP_BASE + hdr,
-          "booster_data symbol (%#x) is right after booster.bin" % bsyms["booster_data"])
+    bs = nm(a.booster_elf)
+    check(boosted[:hdr] == booster, "updater starts with booster.bin")
+    check(bs["__vectors"] == BOOSTER_BASE, "booster linked at %#x" % BOOSTER_BASE)
+    # The booster has no start-up code that copies .data to RAM; its final
+    # erase-and-reset code (finish_flashing, placed in .data) only works
+    # because the compiler inlines it into Reset_Handler.
+    secs = subprocess.run(["arm-none-eabi-size", "-A", a.booster_elf], check=True,
+                          capture_output=True, text=True).stdout
+    data = [int(l.split()[1]) for l in secs.splitlines() if l.startswith(".data ")]
+    check(data == [0], "booster has an empty .data section (finish_flashing inlined)")
+    check("finish_flashing" not in bs, "finish_flashing has no symbol of its own (inlined)")
+    check(BOOSTER_BASE <= bs["Reset_Handler"] < BOOSTER_BASE + hdr,
+          "booster reset handler %#x lies inside the booster" % bs["Reset_Handler"])
+    check(bs["booster_data"] == BOOSTER_BASE + hdr,
+          "booster_data symbol (%#x) is right after booster.bin" % bs["booster_data"])
+    check(bs["toboot_configuration"] == BOOSTER_BASE + 0x94, "booster header at 0x4094")
+    bmagic, _bgen, bstart = struct.unpack_from("<IHB", boosted, 0x94)
+    check(bmagic == V2_MAGIC and bstart == 16, "booster has a Toboot V2 header with start page 16")
+    check(strict_block0_page(boosted[:PAGE]) == 16,
+          "toboot-strict.2 accepts the updater's block 0 as a page-16 program")
     size, xh = struct.unpack_from("<II", boosted, hdr)
     payload = boosted[hdr + 8:]
-    check(size == len(tb), "payload_size (%d) equals toboot.bin length" % size)
-    check(payload == tb, "embedded Toboot is byte-identical to %s.bin" % a.name)
+    check(size == len(tb), "payload_size (%d) equals the bootloader length" % size)
+    check(payload == tb, "embedded bootloader is byte-identical to %s.bin" % a.name)
     check(xh == xxh32(payload, BOOSTER_SEED), "payload xxhash32 (%#010x) is correct" % xh)
-    check(size <= 65536, "payload_size passes booster's size check")
-    check(bsyms["toboot_configuration"] == APP_BASE + 0x94, "booster header at 0x4094")
-    bmagic, bgen, bstart = struct.unpack_from("<IHB", boosted, 0x94)
-    check(bmagic == V2_MAGIC and bstart == 16, "booster has a V2 header with start page 16")
-    pages = (size + PAGE - 1) // PAGE
-    check(pages * PAGE <= bsyms["toboot_configuration"],
-          "booster writes %d pages, all below its own header" % pages)
-    check(APP_BASE + len(boosted) + (-len(payload) % PAGE) <= FLASH_SIZE,
-          "boosted image and booster's page-wise read of the payload stay inside flash")
+    check(1024 <= size <= APP_BASE and size % 4 == 0,
+          "payload passes the booster's size check (1024..8192 bytes, whole words)")
+    psp, pentry = struct.unpack_from("<II", payload, 0)
+    check(0x20000000 < psp <= RAM_END and pentry < size,
+          "payload vectors pass the booster's check (SP %#x in RAM, reset %#x inside it)"
+          % (psp, pentry))
+    check(BOOSTER_BASE + len(boosted) <= FLASH_SIZE, "updater fits into the flash")
 
     # --- DFU suffix -----------------------------------------------------
     body, suffix = dfu[:-16], dfu[-16:]
-    bcd_dev, pid, vid, bcd_dfu, sig, blen, crc = struct.unpack("<HHHH3sBI", suffix)
+    _bcd_dev, pid, vid, bcd_dfu, sig, blen, crc = struct.unpack("<HHHH3sBI", suffix)
     check(body == boosted, ".dfu body is identical to the .bin")
     check(vid == 0x1209 and pid == 0x70B1, "DFU suffix VID:PID is 1209:70b1")
     check(sig == b"UFD" and blen == 16 and bcd_dfu == 0x0100, "DFU suffix signature/length/version")

@@ -1,5 +1,9 @@
 /*
  * EFM32 memory setup.
+ *
+ * Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
+ * applications start at page 8 (0x2000); the link fails if the bootloader
+ * does not fit into pages 0..7 or leaves too little RAM for its stack.
  */
 
 ENTRY(Reset_Handler)
@@ -7,7 +11,7 @@ ENTRY(Reset_Handler)
 MEMORY
 {
     bl_flash   :  org = 0x00000000,  len = 8k,
-    app_flash  :  org = 0x00004000,  len = 0xC000,
+    app_flash  :  org = 0x00002000,  len = 0xE000,
     ram        :  org = 0x20000008,  len = 8k - 8
 }
 
@@ -30,11 +34,6 @@ SECTIONS
         *(.startup*)
     } > bl_flash = 0xFF
     _eflash = .;
-
-    .apptext (NOLOAD) : {
-        . = ORIGIN(app_flash);
-        *(.appvectors)
-    } > app_flash = 0xFF
 
     /* Combined data and text, after relocation */
     .dtext : AT (_eflash) {
@@ -63,6 +62,16 @@ SECTIONS
     } > ram
 
     __main_stack_end__ = ORIGIN(ram) + LENGTH(ram);
+
+    /* The image (.text, then the load image of .dtext) must end below the
+       application area, page 8. */
+    ASSERT(_eflash + SIZEOF(.dtext) <= ORIGIN(app_flash),
+           "toboot: the bootloader does not fit into pages 0..7")
+    ASSERT(ORIGIN(app_flash) == 0x2000,
+           "toboot: the application area must start at page 8 (TB_APP_START)")
+    /* RAM left between .bss and the top of RAM is the only stack. */
+    ASSERT(__main_stack_end__ - _ebss >= 512,
+           "toboot: less than 512 bytes of RAM left for the stack")
 
     /DISCARD/ : {
         *(.note.GNU-stack)

@@ -94,11 +94,11 @@ above). Images and videos carry no notice.
 | File(s) | License | Copyright holders (from the file) |
 |---|---|---|
 | `toboot/dfu.c`, `toboot/dfu.h` | MIT (Fadecandy) | 2013 Micah Elizabeth Scott; dfu.c also 2026 David Piegdon (changes in this fork) |
-| `toboot/usb_dev.c` | GPL-3.0-or-later, plus an additional permission (GPLv3 s.7) to ship non-source forms with a written offer instead of the GPL text | 2017 Sergei Glushchenko; portions 2013 PJRC.COM, LLC |
+| `toboot/usb_dev.c` (modified in this fork) | GPL-3.0-or-later, plus an additional permission (GPLv3 s.7) to ship non-source forms with a written offer instead of the GPL text | 2017 Sergei Glushchenko; portions 2013 PJRC.COM, LLC |
 | `toboot/usb_desc.c`, `toboot/usb_desc.h`, `toboot/usb_dev.h` | MIT with PJRC's extra condition 2 (see open questions) | 2013 PJRC.COM, LLC |
 | `toboot/webusb_defs.h` | ISC | 2016 Devan Lai |
 | `toboot/xxhash.c`, `toboot/xxhash.h`, `booster/xxhash.c`, `booster/xxhash.h` | BSD-2-Clause | 2012-2016 Yann Collet |
-| `toboot/toboot-api.h` | Apache-2.0 | 2019 Sean Cross |
+| `toboot/toboot-api.h` | Apache-2.0 (modification noted in the file, as Apache-2.0 section 4 requires) | 2019 Sean Cross |
 | `toboot/main.c`, `toboot/toboot.c`, `toboot/updater.c`, `toboot/vectors.c`, `toboot/reset_handler.c`, `toboot/board.h`, `toboot/toboot-internal.h`, `toboot/toboot-bl.ld`, `toboot/Makefile` | none (repository license, GPLv3) | not stated; upstream Toboot authors (Sean Cross and contributors, see git history) |
 | `toboot/mcu.h` | none (see open questions) | not stated; contents follow the Silicon Labs EFM32HG device headers |
 | `booster/main.c`, `booster/booster.h`, `booster/make-booster.c`, `booster/Makefile` | none (repository license, GPLv3) | not stated; upstream Toboot authors |
@@ -108,15 +108,21 @@ above). Images and videos carry no notice.
 | `openocd/*.cfg`, `openocd/*.conf`, `*/README.md`, `API.md`, `API-1.0.md`, `README.md` | none (repository license) | not stated |
 | `media/*`, `openocd/*.png`, `openocd/*.jpg`, `blackmagicprobe/*.png` | none | not stated |
 | `tests/host/variants/upstream/dfu.c` | MIT (Fadecandy); unmodified copy of upstream's `toboot/dfu.c` at `a0b00ae`, kept as a test fixture | 2013 Micah Elizabeth Scott |
-| `tests/host/variants/previous/dfu.c` | MIT (Fadecandy); this fork's first fix, kept as a test fixture | 2013 Micah Elizabeth Scott; 2026 David Piegdon |
+| `tests/host/variants/v1/dfu.c` | MIT (Fadecandy); toboot-strict.1's `dfu.c`, kept as a test fixture | 2013 Micah Elizabeth Scott; 2026 David Piegdon |
+| `tests/host/variants/v1/toboot.c`, `tests/host/variants/v1/toboot-internal.h` | none (repository license, GPLv3); toboot-strict.1's files, kept as test fixtures | upstream Toboot authors; changes 2026 David Piegdon |
 | `LICENSE` | GPLv3 text | Free Software Foundation |
 | `LICENSES/Apache-2.0.txt` | Apache-2.0 text (added by this fork) | Apache Software Foundation |
-| **New in this fork:** `Makefile`, `version.mk`, `tests/host/**` (except the two `variants/*/dfu.c`), `tests/check_dfu_erase.py`, `tests/verify_release.py`, `LICENSES.md`, `CHANGELOG.md` | GPL-3.0-or-later | 2026 David Piegdon |
+| **New in this fork:** `Makefile`, `version.mk`, `tests/host/**` (except the files in `variants/` listed above), `tests/check_dfu_erase.py`, `tests/verify_release.py`, `LICENSES.md`, `CHANGELOG.md` | GPL-3.0-or-later | 2026 David Piegdon |
 
 Files changed by this fork, keeping their existing notices: `toboot/dfu.c`,
 `toboot/toboot.c`, `toboot/toboot-internal.h`, `toboot/reset_handler.c`,
-`toboot/Makefile`, `README.md`, `API.md`, `bin/README.md`,
-`prebuilt/README.md`, `.gitignore`.
+`toboot/main.c`, `toboot/updater.c`, `toboot/board.h`, `toboot/toboot-api.h`,
+`toboot/toboot-bl.ld`, `toboot/usb_dev.c`, `toboot/Makefile`,
+`booster/main.c`, `booster/booster.h`, `booster/make-booster.c`,
+`README.md`, `bin/README.md`, `prebuilt/README.md`, `.gitignore`.
+`API.md` was rewritten for toboot-strict.2 and keeps some of upstream's text;
+like upstream's, it carries no license notice of its own (repository
+license).
 
 Removed by this fork: `bin/dfu-util.exe` and `bin/dfu-suffix.exe` (Windows
 builds of dfu-util, GPL-2.0-or-later, shipped without their source), and

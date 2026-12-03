@@ -18,4 +18,5 @@ File formats produced by `make release`:
 * `toboot-strict.elf`: the same with symbols, for gdb/OpenOCD.
 * `toboot-strict.ihex`: Intel hex of the same.
 * `toboot-strict-boosted.bin` / `.dfu`: self-installing updater (Booster plus
-  the bootloader), to be loaded with `dfu-util -D` onto a running Toboot.
+  the bootloader), to be loaded with `dfu-util -D` onto a running Toboot
+  (upstream, toboot-strict.1 or toboot-strict.2 and later).

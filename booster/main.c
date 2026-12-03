@@ -1,3 +1,8 @@
+// Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
+// rewrites all eight bootloader pages, writes only the payload and checks
+// its size and vectors first.
+// See CHANGELOG.md.
+
 #include "booster.h"
 
 #include "../toboot/mcu.h"
@@ -8,7 +13,13 @@ extern struct booster_data booster_data;
 
 // Configure Toboot by identifying this as a V2 header.
 // Place the header at page 16, to maintain compatibility with
-// the serial bootloader and legacy programs.
+// the serial bootloader and legacy programs.  (toboot-strict: upstream
+// Toboot, toboot-strict.1 and toboot-strict.2 and later all install a
+// program with this header at page 16, so the same updater works on all.)
+
+// Pages 0..7 belong to toboot-strict; all of them are rewritten.
+#define BOOTLOADER_AREA 0x2000
+
 __attribute__((used, section(".toboot_header"))) struct toboot_configuration toboot_configuration = {
     .magic = TOBOOT_V2_MAGIC,
     .start = 16,
@@ -62,10 +73,16 @@ uint32_t target_addr;
 uint32_t *current_ptr;
 uint32_t page_offset;
 
-// Erase the Toboot configuration, which will prevent us from
-// overwriting Toboot again.
-// Run this from RAM to ensure we don't hardfault.
-// Reboot after we're done.
+// Erase the page holding our own header, which will prevent us from
+// overwriting Toboot again, and reboot into the bootloader.
+// Note (toboot-strict): the booster has no start-up code that copies .data
+// to RAM; the compiler inlines this function into Reset_Handler, so it runs
+// from flash, from the page it erases.  After the erase the CPU fetches
+// erased flash, faults and locks up, and the lock-up resets the chip (the
+// EFM32HG default).  The boot token set below survives in RAM and the
+// bootloader starts.  This is upstream's behaviour and has worked on
+// hardware.  toboot-strict would also stay in the bootloader without the
+// token, because the program at page 16 is then erased.
 __attribute__((section(".data"), noreturn)) static void finish_flashing(void)
 {
     uint32_t vector_addr = (uint32_t)&toboot_configuration;
@@ -90,9 +107,19 @@ __attribute__((section(".data"), noreturn)) static void finish_flashing(void)
 
 void Reset_Handler(void)
 {
-    // If the booster data is too big, just let the watchdog timer reboot us,
-    // since the program is invalid.
-    if (booster_data.payload_size > 65536)
+    // The payload must fill at least one page and fit into the bootloader
+    // area; anything else is not a bootloader and must not be written.
+    if (booster_data.payload_size < 1024 || booster_data.payload_size > BOOTLOADER_AREA)
+    {
+        NVIC_SystemReset();
+    }
+
+    // The payload must look like a bootloader for this chip: an initial
+    // stack pointer in RAM and a reset vector inside the payload itself.
+    // (A check against mistakes, not against a malicious image: anything
+    // the bootloader accepts runs with full access to the flash anyway.)
+    if (booster_data.payload[0] <= 0x20000000 || booster_data.payload[0] > 0x20002000 ||
+        booster_data.payload[1] >= booster_data.payload_size)
     {
         NVIC_SystemReset();
     }
@@ -103,11 +130,28 @@ void Reset_Handler(void)
         NVIC_SystemReset();
     }
 
+    // Disable the watchdog timer.  (toboot-strict: rewriting pages 0 to 7
+    // takes longer than the watchdog period, so this must take effect.  The
+    // CTRL write goes through the low-energy interface: its clock must run,
+    // the watchdog must not be locked, and the write must have been
+    // synchronised.  If any of that fails, reset before anything is erased;
+    // the bootloader counts the failed start, and after three it stays in
+    // DFU mode.)
+    CMU->HFCORECLKEN0 |= CMU_HFCORECLKEN0_LE;
+    for (page_offset = 0; WDOG->SYNCBUSY & WDOG_SYNCBUSY_CTRL; page_offset++)
+        if (page_offset > 1000000)
+            NVIC_SystemReset();
+    if (WDOG->CTRL & WDOG_CTRL_LOCK)
+        NVIC_SystemReset();
+    WDOG->CTRL = 0;
+    for (page_offset = 0; WDOG->SYNCBUSY & WDOG_SYNCBUSY_CTRL; page_offset++)
+        if (page_offset > 1000000)
+            NVIC_SystemReset();
+    if (WDOG->CTRL & WDOG_CTRL_EN)
+        NVIC_SystemReset();
+
     // Reset the boot counter, to prevent boot loops
     toboot_runtime.boot_count = 0;
-
-    // Disable the watchdog timer
-    WDOG->CTRL = 0;
 
     // Ensure interrupts are disabled, because this updater runs without them.
     __disable_irq();
@@ -124,20 +168,18 @@ void Reset_Handler(void)
     target_addr = 0;
     current_ptr = &booster_data.payload[0];
 
-    while (bytes_left && (target_addr < (uint32_t)&toboot_configuration))
+    // Erase every bootloader page, also those after the payload, so that
+    // nothing a previous program left there survives; program the payload
+    // (and nothing after it).
+    for (target_addr = 0; target_addr < BOOTLOADER_AREA; target_addr += 1024)
     {
         ftfl_begin_erase_sector(target_addr);
 
-        for (page_offset = 0; page_offset < 1024; page_offset += 4)
+        for (page_offset = 0; page_offset < 1024 && bytes_left; page_offset += 4)
         {
-            ftfl_begin_program_word(target_addr, *current_ptr++);
-            target_addr += 4;
+            ftfl_begin_program_word(target_addr + page_offset, *current_ptr++);
+            bytes_left = bytes_left > 4 ? bytes_left - 4 : 0;
         }
-
-        if (bytes_left > 1024)
-            bytes_left -= 1024;
-        else
-            bytes_left = 0;
     }
 
     finish_flashing();

@@ -1,3 +1,6 @@
+// Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
+// flexible array member instead of a zero-length array.
+
 #ifndef BOOSTER_H_
 #define BOOSTER_H_
 
@@ -16,7 +19,7 @@ struct booster_data
 {
     uint32_t payload_size;
     uint32_t xxhash;
-    uint32_t payload[0];
+    uint32_t payload[];
 };
 
 #endif /* BOOSTER_H_ */

@@ -11,6 +11,10 @@
  * http://www.pjrc.com/teensy/
  * Copyright (c) 2013 PJRC.COM, LLC.
  *
+ * Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
+ * the data offset of DFU_DNLOAD is reset for every request (see
+ * CHANGELOG.md).
+ *
  * This program is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
@@ -462,6 +466,12 @@ static void usb_setup(struct usb_dev *dev)
         unsigned int len = dev->dev_req.wLength;
         if (len > sizeof(rx_buffer))
             len = sizeof(rx_buffer);
+        // toboot-strict: the data of this request starts at offset 0.  The
+        // offset used to be reset only when a control read completed, so a
+        // DNLOAD right after another DNLOAD (no GETSTATUS in between)
+        // continued at the old offset and was taken as complete at once,
+        // with the previous block's data.
+        ep0_rx_offset = 0;
         usb_lld_ctrl_recv(dev, rx_buffer, len);
         return;
 

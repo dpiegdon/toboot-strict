@@ -2,7 +2,8 @@
  * Fadecandy DFU Bootloader
  * 
  * Copyright (c) 2013 Micah Elizabeth Scott
- * Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
+ * Copyright (C) 2026 David Piegdon <dgit@piegdon.de> (changes for
+ * toboot-strict, see CHANGELOG.md)
  * 
  * Permission is hereby granted, free of charge, to any person obtaining a copy of
  * this software and associated documentation files (the "Software"), to deal in
@@ -51,8 +52,8 @@ static struct toboot_state {
     // The current block we're clearing
     uint32_t clear_current;
 
-    // Page to clear after all others (64 if none)
-    uint32_t clear_last;
+    // Pages holding headers, cleared after all the others
+    uint64_t clear_hdr;
 
     // This is the address we'll start programming/erasing from after clearing
     uint32_t next_addr;
@@ -75,7 +76,7 @@ static unsigned dfu_poll_timeout = 1;
 
 // Block number the next DFU_DNLOAD must carry.  It is 0 whenever no download
 // is in progress, so every download starts with block 0, which is where the
-// installed image's erase mask is applied before anything else is written.
+// secure erase is done before anything else is written.
 static unsigned dfu_next_block;
 
 static uint32_t dfu_buffer[DFU_TRANSFER_SIZE/4];
@@ -200,9 +201,27 @@ static void pre_clear_next_block(void) {
         }
     }
 
-    if (tb_state.clear_last < 64) {
-        ftfl_begin_erase_sector(tb_state.clear_last * 1024);
-        tb_state.clear_last = 64;
+    // Then the pages holding headers.  Clear first a page that names no
+    // other header page still waiting (highest such page first).  So every
+    // header naming a page stays intact until that page is erased, and a
+    // power cut at any point leaves each page still holding data named by an
+    // intact header: the next download erases it again.  Headers that name
+    // each other in a cycle cannot all be ordered that way; then the highest
+    // page goes first.
+    if (tb_state.clear_hdr) {
+        uint32_t p = 64, pick = 64;
+        while (p--) {
+            if (!(tb_state.clear_hdr & (1ull << p)))
+                continue;
+            if (pick == 64)
+                pick = p;
+            if (!(tb_erase_mask_at_page(p) & tb_state.clear_hdr & ~(1ull << p))) {
+                pick = p;
+                break;
+            }
+        }
+        tb_state.clear_hdr &= ~(1ull << pick);
+        ftfl_begin_erase_sector(pick * 1024);
         return;
     }
 
@@ -275,9 +294,9 @@ bool dfu_download(unsigned blockNum, unsigned blockLength,
         return true;
     }
 
-    // Blocks must be numbered 0, 1, 2, ...  Block 0 applies the installed
-    // image's erase mask, so a download that starts elsewhere, or skips or
-    // repeats blocks, could write flash without that erase having happened.
+    // Blocks must be numbered 0, 1, 2, ...  Block 0 starts the secure erase,
+    // so a download that starts elsewhere, or skips or repeats blocks, could
+    // write flash without that erase having happened.
     if (blockNum != dfu_next_block) {
         set_state(dfuERROR, errADDRESS);
         return false;
@@ -324,49 +343,40 @@ bool dfu_download(unsigned blockNum, unsigned blockLength,
             tb_sign_config(new_config);
         }
 
-        // If the old configuration requires that certain blocks be erased, do that.
-        tb_state.clear_hi = old_config->erase_mask_hi;
-        tb_state.clear_lo = old_config->erase_mask_lo;
-        tb_state.clear_current = 0;
+        // Clear the union of the erase masks of every valid header in flash
+        // (and of the configuration Toboot booted with), not only the mask of
+        // the header that boots.  Applications may store host-supplied data
+        // that happens to form a valid header; such a header can then add
+        // pages to the erase, but never remove any.
+        uint64_t hdrs = 0;
+        uint64_t mask = ((uint64_t)old_config->erase_mask_hi << 32) | old_config->erase_mask_lo;
+        for (i = tb_first_free_sector(); i < 64; i++) {
+            if (tb_valid_signature_at_page(i) < 0)
+                continue;
+            hdrs |= 1ull << i;
+            mask |= tb_erase_mask_at_page(i);
+        }
+
+        // If the newly-loaded program does not conform to Toboot V2.0, then
+        // delete every existing V2.0 header.  Because of boot priority, we
+        // need to ensure that no V2.0 applications exist on flash.
+        if (tb_state.version < 2)
+            mask |= hdrs;
 
         // Ensure we don't erase Toboot itself
-        for (i = 0; i < tb_first_free_sector(); i++) {
-            if (i < 32)
-                tb_state.clear_lo &= ~(1u << i);
-            else
-                tb_state.clear_hi &= ~(1u << (i - 32));
-        }
+        mask &= ~((1ull << tb_first_free_sector()) - 1);
 
-        // If the newly-loaded program does not conform to Toboot V2.0, then look
-        // for any existing programs on the flash and delete those sectors.
-        // Because of boot priority, we need to ensure that no V2.0 applications
-        // exist on flash.
-        if (tb_state.version < 2) {
-            for (i = tb_first_free_sector(); i < 64; i++) {
-                if (tb_valid_signature_at_page(i) < 0)
-                    continue;
-                if (i < 32)
-                    tb_state.clear_lo |= (1u << i);
-                else
-                    tb_state.clear_hi |= (1u << (i - 32));
-            }
-        }
-
-        // Clear the page holding the installed header last.  The host steps
-        // the clearing with GETSTATUS and can cut power at any point; as long
-        // as that header survives, its erase mask is applied again on the
-        // next attempt, so no page it protects can outlive the header.
-        tb_state.clear_last = tb_config_page();
-        if (tb_state.clear_last < 32 && (tb_state.clear_lo & (1u << tb_state.clear_last)))
-            tb_state.clear_lo &= ~(1u << tb_state.clear_last);
-        else if (tb_state.clear_last >= 32 && tb_state.clear_last < 64 && (tb_state.clear_hi & (1u << (tb_state.clear_last - 32))))
-            tb_state.clear_hi &= ~(1u << (tb_state.clear_last - 32));
-        else
-            tb_state.clear_last = 64;
+        // Header pages are cleared last (see pre_clear_next_block()), so all
+        // headers stay intact until every other page they name is erased.
+        tb_state.clear_hdr = mask & hdrs;
+        mask &= ~hdrs;
+        tb_state.clear_lo = (uint32_t)mask;
+        tb_state.clear_hi = (uint32_t)(mask >> 32);
+        tb_state.clear_current = 0;
 
         // If we still have sectors to clear, do that.  Otherwise,
         // go straight into loading the program.
-        if (tb_state.clear_lo || tb_state.clear_hi || tb_state.clear_last < 64) {
+        if (mask || tb_state.clear_hdr) {
             tb_state.state = tbsCLEARING;
             tb_state.next_addr = fl_current_addr;
             pre_clear_next_block();

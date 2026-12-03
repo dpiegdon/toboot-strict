@@ -27,7 +27,7 @@ toboot/toboot.dfu
 
 tests/host/build/
 tests/host/build-upstream/
-tests/host/build-previous/
+tests/host/build-v1/
 __pycache__/
 
 # Output of `make release`

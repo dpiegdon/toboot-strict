@@ -1,3 +1,6 @@
+// Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
+// the program to start is decided by tb_get_config() alone.  See CHANGELOG.md.
+
 #include <stdint.h>
 #include "toboot-api.h"
 #include "toboot-internal.h"
@@ -108,14 +111,17 @@ void __early_init(void)
     GPIO->P[LED0_PORT].DOUTCLR = (1 << LED0_PIN);
 #endif
 
-    // Set up the watchdog to reboot us after 15 ms.
+    // Set up the watchdog (toboot-strict: comments corrected, see below).
     WDOG->CTRL |= WDOG_CTRL_EN;
     while (WDOG->SYNCBUSY & _WDOG_SYNCBUSY_MASK)
         ;
 
-    // A value of 0 causes a reboot in 9 ticks.  The ticks
-    // are at 1 kHz intervals, so this will reset the system
-    // in about 9 seconds.
+    // PERSEL = 3: the period is 2^(3 + PERSEL) + 1 = 65 cycles of the
+    // ULFRCO, about 65 ms at its nominal 1 kHz (the ULFRCO is not accurate;
+    // see the datasheet).  updater() refreshes it in its main loop; nothing
+    // else in the bootloader keeps the CPU away from that loop for more than
+    // about 25 ms (one page erase with the CPU stalled in the USB handler, or
+    // one block of 256 words programmed).
     WDOG->CTRL = WDOG_CTRL_CLKSEL_ULFRCO | WDOG_CTRL_EN | (3 << _WDOG_CTRL_PERSEL_SHIFT);
 
     start_rtc();
@@ -221,25 +227,8 @@ static int test_boot_failures(const struct toboot_configuration *cfg)
 
 static int test_application_invalid(const struct toboot_configuration *cfg)
 {
-    extern uint32_t __ram_start__;
-    extern uint32_t __ram_end__;
-    extern uint32_t __bl_end__;
-    extern uint32_t __app_end__;
-
-    (void)cfg;
-    // Make sure the stack pointer is in RAM.
-    if (app_vectors[0] < (uint32_t)&__ram_start__)
-        return 1;
-    if (app_vectors[0] > (uint32_t)&__ram_end__)
-        return 1;
-
-    // Make sure the entrypoint is in flash, after Toboot
-    if (app_vectors[1] < (uint32_t)&__bl_end__)
-        return 1;
-    if (app_vectors[1] >= (uint32_t)&__app_end__)
-        return 1;
-
-    return 0;
+    // tb_get_config() has checked the program; start is 0 if there is none.
+    return cfg->start == 0;
 }
 
 static int should_enter_bootloader(const struct toboot_configuration *cfg)
@@ -352,7 +341,7 @@ __attribute__((noreturn)) static void boot_app(void)
 __attribute__((noreturn)) void bootloader_main(void)
 {
     const struct toboot_configuration *cfg = tb_get_config();
-    app_vectors = (uint32_t *)(1024 * cfg->start);
+    app_vectors = (uint32_t *)(TB_PAGE_SIZE * cfg->start);
 
     if (should_enter_bootloader(cfg))
     {

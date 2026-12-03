@@ -12,6 +12,9 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+Modified 2026 by David Piegdon <dgit@piegdon.de> for toboot-strict:
+added TOBOOT_STRICT_MAGIC.  See CHANGELOG.md.
 */
 
 #ifndef TOBOOT_API_H_
@@ -93,6 +96,14 @@ struct toboot_configuration {
 #define TOBOOT_V1_MAGIC_MASK    0x0000ffff
 #define TOBOOT_V2_MAGIC         0x907070b2
 #define TOBOOT_V2_MAGIC_MASK    0xffffffff
+
+/// toboot-strict (from v2.0-rc7+toboot-strict.2): magic of an application
+/// header for toboot-strict.  Same structure, position (offset 0x94 of the
+/// application's first page, which must be page 8) and hash as a Toboot V2
+/// header, but a different magic value, so that images for toboot-strict and
+/// for Toboot are not interchangeable: toboot-strict refuses headers with
+/// TOBOOT_V2_MAGIC, and Toboot does not recognise this one.  See API.md.
+#define TOBOOT_STRICT_MAGIC     0x57c7b002
 
 /// This value is used to prevent manual entry into Toboot.
 #define TOBOOT_LOCKOUT_MAGIC    0x18349420

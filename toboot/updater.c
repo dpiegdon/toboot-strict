@@ -1,8 +1,9 @@
+// Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
+// flash is no longer written in the background.  See CHANGELOG.md.
+
 #include "mcu.h"
 #include "dfu.h"
 #include "usb_dev.h"
-
-bool fl_is_idle(void);
 
 __attribute__((noreturn))
 void updater(void) {
@@ -11,9 +12,6 @@ void updater(void) {
 
     while (dfu_getstate() != dfuMANIFEST_WAIT_RESET)
         // Wait for firmware download
-        watchdog_refresh();
-
-    while (!fl_is_idle())
         watchdog_refresh();
 
     // Let the watchdog reset the system

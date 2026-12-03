@@ -1,5 +1,6 @@
 /* Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
- * all unused RAM is cleared at reset.  See CHANGELOG.md. */
+ * all unused RAM is cleared at reset; vector table alignment.  See
+ * CHANGELOG.md. */
 
 #include <stdint.h>
 #include "mcu.h"
@@ -15,8 +16,11 @@ extern uint32_t __main_stack_end__;
 /* Pointer to the Cortex vector table (located at offset 0) */
 extern uint32_t *_vectors;
 
-/* A place for the vector table to live while in RAM */
-static uint32_t ram_vectors[64] __attribute__ ((aligned (1024)));
+/* A place for the vector table to live while in RAM.  (toboot-strict: the
+   Cortex-M0+ needs VTOR aligned to the table size rounded up to a power of
+   two: 37 entries on the EFM32HG, 64 reserved here = 256 bytes.  Upstream
+   aligned it to 1024, which wasted up to 1 KiB of the stack.) */
+static uint32_t ram_vectors[64] __attribute__ ((aligned (256)));
 
 __attribute__ ((section(".startup")))
 void memcpy32(uint32_t *src, uint32_t *dest, uint32_t count) {

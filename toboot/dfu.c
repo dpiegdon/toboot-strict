@@ -30,73 +30,89 @@
 #include "usb_dev.h"
 #include "dfu.h"
 
-// Internal flash-programming state machine
-static unsigned fl_current_addr = 0;
-static enum {
-    flsIDLE = 0,
-    flsERASING,
-    flsPROGRAMMING
-} fl_state;
+/*
+ * Download rules of toboot-strict (API.md is the specification):
+ *
+ *  - Block 0 decides the kind of program (tb_image_page()): a toboot-strict
+ *    header with start 8 is loaded at page 8; a Toboot V2 header with start
+ *    16, a V1 header naming page 16, or no header, at page 16.  Anything
+ *    else, or vectors that would not boot, is refused (errFILE) before
+ *    anything is erased.  Block N belongs to page (8 or 16) + N.
+ *  - Accepting block 0 starts the erase of the whole application area,
+ *    pages 8 to 63, page 8 first: one page per DFU_GETSTATUS, each checked
+ *    blank afterwards.  The device reports dfuDNBUSY until the last page is
+ *    erased, so no block can be programmed before.  Right before the erase
+ *    of page 8, the installed program is made unbootable by programming 0
+ *    over its commit word (see invalidate()): an erase cut short by a power
+ *    loss only sets some bits, which can leave a damaged page 8 whose header
+ *    still checks out.  To turn the 0 back into the magic or the marker it
+ *    would have to set exactly the 14 bits of the pattern and none of the
+ *    other 18 (see the README for how unlikely that is).
+ *  - Blocks 0, 1, 2, ... are programmed (and read back) at the DFU_GETSTATUS
+ *    after their DFU_DNLOAD, into pages known to be blank.  The one
+ *    exception is the "commit word", which no block writes: for a page-8
+ *    program the magic of its header (0x2094), for a page-16 program
+ *    TB_PAGE16_MARKER at 0x2000 (a word no block of it covers).  Without it
+ *    nothing in flash is bootable (tb_get_config()), and a partly written
+ *    commit word (some bits still 1) is not the value either.
+ *  - A zero-length DFU_DNLOAD in dfuDNLOAD_IDLE completes the download; the
+ *    next DFU_GETSTATUS writes the commit word.
+ *  - Anything else ends the download (error, DFU_ABORT, DFU_CLRSTATUS); the
+ *    erase state is lost with it, as with a reset, and the next download
+ *    starts again with block 0 and erases everything again.
+ *
+ * Flash is only ever written from dfu_getstatus(), synchronously, except
+ * that a page erase is only started there.  On the device the USB interrupt
+ * handler runs from flash, so after starting an erase it stalls until the
+ * erase is done (about 20 ms) before the answer goes out: each erase step
+ * is one DFU_GETSTATUS of about 21 ms, and the "still busy" branch below
+ * matters only in the host tests.  Words whose value is 0xFFFFFFFF are never
+ * programmed (see program()).
+ */
 
-static struct toboot_state {
-    // Version number of the program being loaded:
-    //  0 (legacy)
-    //  1 (toboot v1)
-    //  2 (toboot v2)
-    uint8_t version;
-
-    // When clearing, first ensure these sectors are cleared prior to updating
-    uint32_t clear_lo;
-    uint32_t clear_hi;
-
-    // The current block we're clearing
-    uint32_t clear_current;
-
-    // Pages holding headers, cleared after all the others
-    uint64_t clear_hdr;
-
-    // This is the address we'll start programming/erasing from after clearing
-    uint32_t next_addr;
-
-    enum {
-        /// Toboot has just started
-        tbsIDLE,
-
-        /// Secure erase memory is being cleared
-        tbsCLEARING,
-
-        /// New image is being loaded
-        tbsLOADING,
-    } state;
-} tb_state;
+// Flash is mapped at address 0; the host tests map it elsewhere (toboot.c).
+#ifndef TB_FLASH_ADDR
+#define TB_FLASH_ADDR(offset) (offset)
+#endif
+#define FLASH_WORD(addr) (*(volatile const uint32_t *)TB_FLASH_ADDR(addr))
 
 static dfu_state_t dfu_state = dfuIDLE;
 static dfu_status_t dfu_status = OK;
 static unsigned dfu_poll_timeout = 1;
 
-// Block number the next DFU_DNLOAD must carry.  It is 0 whenever no download
-// is in progress, so every download starts with block 0, which is where the
-// secure erase is done before anything else is written.
-static unsigned dfu_next_block;
+// Block number the next DFU_DNLOAD must carry; 0 when no download is in
+// progress.
+static unsigned next_block;
+// Next application page to erase; 0 when no erase is pending.
+static unsigned erase_page;
+// Page whose erase was started and has not been checked yet; 0 if none.
+static unsigned erasing;
+// Length in bytes of the received block waiting to be programmed (block
+// next_block - 1, in dfu_buffer); 0 if none.
+static unsigned pending_len;
+
+// Page of block 0 (8 or 16), and the commit word of the current download
+// and its address.
+static unsigned base_page;
+static uint32_t commit_word;
+static uint32_t commit_address;
 
 static uint32_t dfu_buffer[DFU_TRANSFER_SIZE/4];
-static uint32_t dfu_buffer_offset;
-static uint32_t fl_num_words;
 
-// Memory offset we're uploading to.
-static uint32_t dfu_target_address;
-
-static void set_state(dfu_state_t new_state, dfu_status_t new_status) {
-    // Anything other than accepting a block (completion, error, abort,
-    // CLRSTATUS) ends the current download.
-    if (new_state != dfuDNLOAD_SYNC)
-        dfu_next_block = 0;
+// Leave the download (if any) and go to the given state.
+static void end_download(dfu_state_t new_state, dfu_status_t new_status) {
+    next_block = 0;
+    erase_page = 0;
+    erasing = 0;
+    pending_len = 0;
     dfu_state = new_state;
     dfu_status = new_status;
 }
 
-bool fl_is_idle(void) {
-    return fl_state == flsIDLE;
+// Once the commit word is written the download can no longer be undone;
+// until the reset, every request but GETSTATUS/GETSTATE is refused.
+static bool committed(void) {
+    return dfu_state == dfuMANIFEST || dfu_state == dfuMANIFEST_WAIT_RESET;
 }
 
 void *memcpy(void *dst, const void *src, size_t cnt) {
@@ -109,131 +125,83 @@ void *memcpy(void *dst, const void *src, size_t cnt) {
     return dst;
 }
 
-static bool ftfl_busy()
-{
-    // Is the flash memory controller busy?
-    return (MSC->STATUS & MSC_STATUS_BUSY);
+// Wait until the flash controller has finished a word write; false if it is
+// still busy long after any word write would be done (a word takes tens of
+// microseconds; 20000 polls take about 1 to 10 ms at 21 MHz).  The watchdog
+// is not refreshed here: WDOG->CMD must not be written again before its
+// previous write has been synchronised (about 3 ms), and the longest stretch
+// without a refresh is far shorter than its period (see main.c).
+static bool msc_wait(void) {
+    unsigned n = 20000;
+    while (MSC->STATUS & MSC_STATUS_BUSY)
+        if (!--n)
+            return false;
+    return true;
 }
 
-static void ftfl_busy_wait()
-{
-    // Wait for the flash memory controller to finish any pending operation.
-    while (ftfl_busy())
-        watchdog_refresh();
-}
-
-static void ftfl_begin_erase_sector(uint32_t address)
-{
-    // Erase the page at the specified address.
-    MSC->WRITECTRL |= MSC_WRITECTRL_WREN;
-
-    ftfl_busy_wait();
-    MSC->ADDRB = address;
-    MSC->WRITECMD = MSC_WRITECMD_LADDRIM;
-    MSC->WRITECMD = MSC_WRITECMD_ERASEPAGE;
-}
-
-static void ftfl_begin_program_section(uint32_t address)
-{
-    // Write the buffer word to the currently selected address.
-    // Note that after this is done, the address is incremented by 4.
-    dfu_buffer_offset = 0;
-    dfu_target_address = address;
-    fl_num_words--;
-ftfl_busy_wait();
-    MSC->ADDRB = address;
-ftfl_busy_wait();
-    MSC->WRITECTRL |= MSC_WRITECTRL_WREN;
-    MSC->WDATA = dfu_buffer[dfu_buffer_offset++];
-    MSC->WRITECMD = MSC_WRITECMD_WRITEONCE;
-}
-
-static uint32_t address_for_block(unsigned blockNum)
-{
-    static uint32_t starting_offset;
-    if (blockNum == 0) {
-        // Determine Toboot version.
-        if ((dfu_buffer[0x94 / 4] & TOBOOT_V2_MAGIC_MASK) == TOBOOT_V2_MAGIC) {
-            tb_state.version = 2;
-            starting_offset = ((struct toboot_configuration *)&dfu_buffer[0x94 / 4])->start;
+// Program `words` words from `src` at `address`, except the word at `skip`
+// (the commit word), and read them back.  Words of value 0xFFFFFFFF are not
+// programmed: the page has been checked blank after its erase, and
+// programming the erased value could only use up one of the two writes a
+// flash word may get between erases; their read-back is a blank check.
+static bool program(uint32_t address, const uint32_t *src, unsigned words, uint32_t skip) {
+    for (; words--; address += 4, src++) {
+        if (address == skip)
+            continue;
+        if (*src != 0xffffffff) {
+            if (!msc_wait())
+                return false;
+            MSC->ADDRB = address;
+            MSC->WRITECMD = MSC_WRITECMD_LADDRIM;
+            MSC->WDATA = *src;
+            MSC->WRITECMD = MSC_WRITECMD_WRITEONCE;
+            if (!msc_wait())
+                return false;
         }
-        // V1 used a different offset.
-        else if ((dfu_buffer[0x98 / 4] & TOBOOT_V1_MAGIC_MASK) == TOBOOT_V1_MAGIC) {
-            // Applications that know about Toboot will indicate their block
-            // offset by placing a magic byte at offset 0x98.
-            // Ordinarily this would be the address offset for IRQ 22,
-            // but since there are only 20 IRQs on the EFM32HG, there are three
-            // 32-bit values that are unused starting at offset 0x94.
-            // We already use offset 0x94 for "disable boot", so use offset 0x98
-            // in the incoming stream to indicate flags for Toboot.
-            tb_state.version = 1;
-            starting_offset = (dfu_buffer[0x98 / 4] & TOBOOT_V1_APP_PAGE_MASK) >> TOBOOT_V1_APP_PAGE_SHIFT;
-        }
-        // Legacy programs default to offset 0x4000.
-        else {
-            tb_state.version = 0;
-            starting_offset = 16;
-        }
-
-        // Set the state to "CLEARING", since we're just starting the programming process.
-        tb_state.state = tbsCLEARING;
-        starting_offset *= 0x400;
+        if (FLASH_WORD(address) != *src)
+            return false;
     }
-    return starting_offset + (blockNum << 10);
+    return true;
 }
 
-// If requested, erase sectors before loading new code.
-static void pre_clear_next_block(void) {
+// Make whatever is installed unbootable before page 8 is erased, by
+// programming 0 over its commit word: the marker at 0x2000 if it is there,
+// else the magic at 0x2094.  The commit word goes first: clearing a page-8
+// program's stack pointer (also at 0x2000) first could, if cut short, leave
+// a different stack pointer under an intact header.  Then the other word.
+// Words that read 0 (an earlier attempt) or 0xFFFFFFFF (nothing there; an
+// erase only sets bits) are left alone, so no word gets more than a third
+// write here.  The download stops, before anything is erased, if the
+// commit word still reads exactly as before (the write did not take; the
+// program is intact) or the flash controller stays busy.  Once the commit word has changed, the program cannot
+// start any more, and a failure on the other word changes nothing.
+static bool invalidate(void) {
+    static const uint32_t zero = 0;
+    uint32_t first = FLASH_WORD(TB_APP_START) == TB_PAGE16_MARKER ?
+                     TB_APP_START : TB_APP_START + TB_HEADER_OFFSET;
+    uint32_t second = first == TB_APP_START ? TB_APP_START + TB_HEADER_OFFSET : TB_APP_START;
+    uint32_t old = FLASH_WORD(first);
 
-    // If there is another sector to clear, do that.
-    while (++tb_state.clear_current < 64) {
-        if (tb_state.clear_current < 32) {
-            if ((tb_state.clear_lo & (1u << tb_state.clear_current))) {
-                ftfl_begin_erase_sector(tb_state.clear_current * 1024);
-                return;
-            }
-        }
-        else if (tb_state.clear_current < 64) {
-            if ((tb_state.clear_hi & (1u << (tb_state.clear_current & 31)))) {
-                ftfl_begin_erase_sector(tb_state.clear_current * 1024);
-                return;
-            }
-        }
-    }
+    if (old != 0 && old != 0xffffffff &&
+        !program(first, &zero, 1, 0) && FLASH_WORD(first) == old)
+        return false;
+    old = FLASH_WORD(second);
+    if (old != 0 && old != 0xffffffff)
+        program(second, &zero, 1, 0);
+    // A flash controller still busy after all that is broken: no erase.
+    return !(MSC->STATUS & MSC_STATUS_BUSY);
+}
 
-    // Then the pages holding headers.  Clear first a page that names no
-    // other header page still waiting (highest such page first).  So every
-    // header naming a page stays intact until that page is erased, and a
-    // power cut at any point leaves each page still holding data named by an
-    // intact header: the next download erases it again.  Headers that name
-    // each other in a cycle cannot all be ordered that way; then the highest
-    // page goes first.
-    if (tb_state.clear_hdr) {
-        uint32_t p = 64, pick = 64;
-        while (p--) {
-            if (!(tb_state.clear_hdr & (1ull << p)))
-                continue;
-            if (pick == 64)
-                pick = p;
-            if (!(tb_erase_mask_at_page(p) & tb_state.clear_hdr & ~(1ull << p))) {
-                pick = p;
-                break;
-            }
-        }
-        tb_state.clear_hdr &= ~(1ull << pick);
-        ftfl_begin_erase_sector(pick * 1024);
-        return;
-    }
-
-    // No more sectors to clear, continue with programming
-    tb_state.state = tbsLOADING;
-    ftfl_begin_erase_sector(tb_state.next_addr);
+static bool page_blank(unsigned page) {
+    uint32_t a;
+    for (a = page * TB_PAGE_SIZE; a < (page + 1) * TB_PAGE_SIZE; a += 4)
+        if (FLASH_WORD(a) != 0xffffffff)
+            return false;
+    return true;
 }
 
 void dfu_init(void)
 {
-    tb_state.state = tbsIDLE;
-
     // Ensure the clocks for the memory are enabled
     CMU->OSCENCMD = CMU_OSCENCMD_AUXHFRCOEN;
     while (!(CMU->STATUS & CMU_STATUS_AUXHFRCORDY))
@@ -244,8 +212,6 @@ void dfu_init(void)
 
     // Enable writing to flash
     MSC->WRITECTRL |= MSC_WRITECTRL_WREN;
-    MSC->IEN |= MSC_IEN_WRITE | MSC_IEN_ERASE;
-    NVIC_EnableIRQ(MSC_IRQn);
 }
 
 uint8_t dfu_getstate(void)
@@ -256,28 +222,20 @@ uint8_t dfu_getstate(void)
 bool dfu_download(unsigned blockNum, unsigned blockLength,
     unsigned packetOffset, unsigned packetLength, const uint8_t *data)
 {
-    uint32_t i;
+    if (committed())
+        return false;
 
     if (packetOffset + packetLength > DFU_TRANSFER_SIZE ||
         packetOffset + packetLength > blockLength) {
-
         // Overflow!
-        set_state(dfuERROR, errADDRESS);
+        end_download(dfuERROR, errADDRESS);
         return false;
     }
 
-    // dfu_buffer is the data source of the flash state machine, so it must
-    // not change while a block is still being erased or programmed.
+    // Data is only accepted when the previous block has been dealt with.
     if (dfu_state != dfuIDLE && dfu_state != dfuDNLOAD_IDLE) {
-        // Wrong state! Oops.
-        set_state(dfuERROR, errSTALLEDPKT);
+        end_download(dfuERROR, errSTALLEDPKT);
         return false;
-    }
-
-    if (ftfl_busy() || fl_state != flsIDLE) {
-        // Flash controller shouldn't be busy now!
-        set_state(dfuERROR, errUNKNOWN);
-        return false;       
     }
 
     // Store more data...
@@ -289,179 +247,70 @@ bool dfu_download(unsigned blockNum, unsigned blockLength,
     }
 
     if (!blockLength) {
-        // End of download
-        set_state(dfuMANIFEST_SYNC, OK);
+        // End of download.  dfuDNLOAD_IDLE means: block 0 was accepted, the
+        // whole application area has been erased and every later block has
+        // been programmed.
+        if (dfu_state != dfuDNLOAD_IDLE) {
+            end_download(dfuERROR, errNOTDONE);
+            return false;
+        }
+        next_block = 0;
+        dfu_state = dfuMANIFEST_SYNC;
         return true;
     }
 
-    // Blocks must be numbered 0, 1, 2, ...  Block 0 starts the secure erase,
-    // so a download that starts elsewhere, or skips or repeats blocks, could
-    // write flash without that erase having happened.
-    if (blockNum != dfu_next_block) {
-        set_state(dfuERROR, errADDRESS);
+    // Blocks are numbered 0, 1, 2, ...
+    if (blockNum != next_block) {
+        end_download(dfuERROR, errADDRESS);
         return false;
     }
 
-    // Every block, not only block 0, must lie between the end of Toboot and
-    // the end of flash.  Blocks are page aligned and at most one page long.
-    fl_current_addr = address_for_block(blockNum);
-    extern uint32_t __app_end__;
-    if (fl_current_addr < tb_first_free_address() ||
-        fl_current_addr + DFU_TRANSFER_SIZE > (uint32_t)&__app_end__) {
-        set_state(dfuERROR, errADDRESS);
+    // Block 0 must contain the vectors and the whole header area.
+    if (blockNum == 0 &&
+        blockLength < TB_HEADER_OFFSET + sizeof(struct toboot_configuration)) {
+        end_download(dfuERROR, errFILE);
         return false;
     }
 
     // Pad a trailing partial word with the erased value so that it is
-    // programmed as well.  This also keeps the word count above zero for
-    // blocks shorter than one word; a count of zero would underflow in
-    // ftfl_begin_program_section() and program far past the block.
+    // programmed as well.
     while (blockLength & 3)
         ((uint8_t *)dfu_buffer)[blockLength++] = 0xff;
 
-    // Start programming a block by erasing the corresponding flash sector
-    fl_state = flsERASING;
-    fl_num_words = blockLength / 4;
-    dfu_next_block = blockNum + 1;
-
-    // If it's the first block, figure out what we need to do in terms of erasing
-    // data and programming the new file.
     if (blockNum == 0) {
-        const struct toboot_configuration *old_config = tb_get_config();
-
-        // Calculate generation number and hash
-        if (tb_state.version == 2) {
-            struct toboot_configuration *new_config = (struct toboot_configuration *)&dfu_buffer[0x94 / 4];
-
-            // Update generation number
-            new_config->reserved_gen = old_config->reserved_gen + 1;
-
-            // Ensure we know this header is not fake
-            new_config->config &= ~TOBOOT_CONFIG_FAKE;
-
-            // Generate a valid signature
-            tb_sign_config(new_config);
+        // Headers are signed here (their hash field is not trusted from the
+        // host); then the kind of program decides where it goes.
+        struct toboot_configuration *cfg =
+            (struct toboot_configuration *)&dfu_buffer[TB_HEADER_OFFSET / 4];
+        if (cfg->magic == TOBOOT_STRICT_MAGIC || cfg->magic == TOBOOT_V2_MAGIC)
+            tb_sign_config(cfg);
+        base_page = tb_image_page(dfu_buffer);
+        if (!base_page) {
+            end_download(dfuERROR, errFILE);
+            return false;
         }
-
-        // Clear the union of the erase masks of every valid header in flash
-        // (and of the configuration Toboot booted with), not only the mask of
-        // the header that boots.  Applications may store host-supplied data
-        // that happens to form a valid header; such a header can then add
-        // pages to the erase, but never remove any.
-        uint64_t hdrs = 0;
-        uint64_t mask = ((uint64_t)old_config->erase_mask_hi << 32) | old_config->erase_mask_lo;
-        for (i = tb_first_free_sector(); i < 64; i++) {
-            if (tb_valid_signature_at_page(i) < 0)
-                continue;
-            hdrs |= 1ull << i;
-            mask |= tb_erase_mask_at_page(i);
+        if (base_page == TB_APP_PAGE) {
+            commit_word = TOBOOT_STRICT_MAGIC;
+            commit_address = TB_APP_START + TB_HEADER_OFFSET;
+        } else {
+            commit_word = TB_PAGE16_MARKER;
+            commit_address = TB_APP_START;
         }
-
-        // If the newly-loaded program does not conform to Toboot V2.0, then
-        // delete every existing V2.0 header.  Because of boot priority, we
-        // need to ensure that no V2.0 applications exist on flash.
-        if (tb_state.version < 2)
-            mask |= hdrs;
-
-        // Ensure we don't erase Toboot itself
-        mask &= ~((1ull << tb_first_free_sector()) - 1);
-
-        // Header pages are cleared last (see pre_clear_next_block()), so all
-        // headers stay intact until every other page they name is erased.
-        tb_state.clear_hdr = mask & hdrs;
-        mask &= ~hdrs;
-        tb_state.clear_lo = (uint32_t)mask;
-        tb_state.clear_hi = (uint32_t)(mask >> 32);
-        tb_state.clear_current = 0;
-
-        // If we still have sectors to clear, do that.  Otherwise,
-        // go straight into loading the program.
-        if (mask || tb_state.clear_hdr) {
-            tb_state.state = tbsCLEARING;
-            tb_state.next_addr = fl_current_addr;
-            pre_clear_next_block();
-        }
-        else {
-            tb_state.state = tbsLOADING;
-            ftfl_begin_erase_sector(fl_current_addr);
-        }
+        erase_page = TB_APP_PAGE;
+        erasing = 0;
     }
-    else
-        ftfl_begin_erase_sector(fl_current_addr);
 
-    set_state(dfuDNLOAD_SYNC, OK);
+    // ... and must fit into the flash.
+    if (base_page + blockNum >= TB_FLASH_PAGES) {
+        end_download(dfuERROR, errADDRESS);
+        return false;
+    }
+
+    pending_len = blockLength;
+    next_block = blockNum + 1;
+    dfu_state = dfuDNLOAD_SYNC;
+    dfu_status = OK;
     return true;
-}
-
-static bool fl_handle_status(uint8_t fstat)
-{
-    /*
-     * Handle common errors from an FSTAT register value.
-     * The indicated "specificError" is used for reporting a command-specific
-     * error from MGSTAT0.
-     *
-     * Returns true if handled, false if not.
-     */
-
-    if (fstat & MSC_STATUS_BUSY) {
-        // Still working...
-        return true;
-    }
-
-    if (fstat & (MSC_STATUS_ERASEABORTED | MSC_STATUS_WORDTIMEOUT)) {
-        // Bus collision. We did something wrong internally.
-        set_state(dfuERROR, errUNKNOWN);
-        fl_state = flsIDLE;
-        return true;
-    }
-
-    if (fstat & (MSC_STATUS_INVADDR | MSC_STATUS_LOCKED)) {
-        // Address or protection error
-        set_state(dfuERROR, errADDRESS);
-        fl_state = flsIDLE;
-        return true;
-    }
-
-    if (fl_state == flsPROGRAMMING) {
-        // Still programming...
-        return true;
-    }
-
-    return false;
-}
-
-static void fl_state_poll(void)
-{
-    // Try to advance the state of our own flash programming state machine.
-
-    uint32_t fstat = MSC->STATUS;
-
-    switch (fl_state) {
-
-        case flsIDLE:
-            break;
-
-        case flsERASING:
-            if (!fl_handle_status(fstat)) {
-                // ?If we're still pre-clearing, continue with that.
-                if (tb_state.state == tbsCLEARING) {
-                    pre_clear_next_block();
-                }
-                // Done! Move on to programming the sector.
-                else {
-                    fl_state = flsPROGRAMMING;
-                    ftfl_begin_program_section(fl_current_addr);
-                }
-            }
-            break;
-
-        case flsPROGRAMMING:
-            if (!fl_handle_status(fstat)) {
-                // Done!
-                fl_state = flsIDLE;
-            }
-            break;
-    }
 }
 
 bool dfu_getstatus(uint8_t status[8])
@@ -470,27 +319,55 @@ bool dfu_getstatus(uint8_t status[8])
 
         case dfuDNLOAD_SYNC:
         case dfuDNBUSY:
-            // Programming operation in progress. Advance our private flash state machine.
-            fl_state_poll();
-
-            if (dfu_state == dfuERROR) {
-                // An error occurred inside fl_state_poll();
-            } else if (fl_state == flsIDLE) {
-                dfu_state = dfuDNLOAD_IDLE;
-            } else {
-                dfu_state = dfuDNBUSY;
+            dfu_state = dfuDNBUSY;
+            dfu_poll_timeout = 1;
+            if (MSC->STATUS & MSC_STATUS_BUSY)
+                break;      // a page erase is still running (host tests only)
+            if (erasing) {
+                if (!page_blank(erasing)) {
+                    end_download(dfuERROR, errCHECK_ERASED);
+                    break;
+                }
+                erasing = 0;
             }
+            if (erase_page) {
+                if (erase_page == TB_APP_PAGE && !invalidate()) {
+                    end_download(dfuERROR, errPROG);
+                    break;
+                }
+                erasing = erase_page;
+                erase_page = (erase_page + 1) % TB_FLASH_PAGES;
+                MSC->ADDRB = erasing * TB_PAGE_SIZE;
+                MSC->WRITECMD = MSC_WRITECMD_LADDRIM;
+                MSC->WRITECMD = MSC_WRITECMD_ERASEPAGE;
+                break;
+            }
+            if (pending_len) {
+                // Everything but the commit word (see above).
+                unsigned words = pending_len / 4;
+                pending_len = 0;
+                if (!program((base_page + next_block - 1) * TB_PAGE_SIZE, dfu_buffer, words,
+                             commit_address)) {
+                    end_download(dfuERROR, errVERIFY);
+                    break;
+                }
+            }
+            dfu_state = dfuDNLOAD_IDLE;
             break;
 
         case dfuMANIFEST_SYNC:
-            // Ready to reboot. The main thread will take care of this. Also let the DFU tool
-            // know to leave us alone until this happens.
+            // The download is complete: write the commit word.
+            if (!program(commit_address, &commit_word, 1, 0)) {
+                end_download(dfuERROR, errVERIFY);
+                break;
+            }
+            // Let the DFU tool leave us alone until the reset.
             dfu_state = dfuMANIFEST;
             dfu_poll_timeout = 10;
             break;
 
         case dfuMANIFEST:
-            // Perform the reboot
+            // Perform the reboot (updater() lets the watchdog reset us)
             dfu_state = dfuMANIFEST_WAIT_RESET;
             dfu_poll_timeout = 1000;
             break;
@@ -511,46 +388,25 @@ bool dfu_getstatus(uint8_t status[8])
 
 bool dfu_clrstatus(void)
 {
-    switch (dfu_state) {
-
-    case dfuERROR:
-        // Clear an error
-        set_state(dfuIDLE, OK);
-        return true;
-
-    default:
-        // Unexpected request
-        set_state(dfuERROR, errSTALLEDPKT);
+    if (committed())
         return false;
+
+    if (dfu_state == dfuERROR) {
+        // Clear an error
+        end_download(dfuIDLE, OK);
+        return true;
     }
+
+    // Unexpected request
+    end_download(dfuERROR, errSTALLEDPKT);
+    return false;
 }
 
 bool dfu_abort(void)
 {
-    set_state(dfuIDLE, OK);
+    if (committed())
+        return false;
+
+    end_download(dfuIDLE, OK);
     return true;
-}
-
-void MSC_Handler(void) {
-    uint32_t msc_irq_reason = MSC->IF;
-
-    if (msc_irq_reason & MSC_IF_WRITE) {
-        // Write the buffer word to the currently selected address.
-        // Note that after this is done, the address is incremented by 4.
-        if (fl_num_words > 0) {
-            fl_num_words--;
-            dfu_target_address += 4;
-            MSC->ADDRB = dfu_target_address;
-            ftfl_busy_wait();
-            MSC->WDATA = dfu_buffer[dfu_buffer_offset++]; 
-            MSC->WRITECMD = MSC_WRITECMD_WRITEONCE;
-        }
-        else {
-            // Move to the IDLE state only if we're out of data to write.
-            fl_state = flsIDLE;
-        }
-    }
-
-    // Clear iterrupts so we don't fire again.
-    MSC->IFC = MSC_IFC_ERASE | MSC_IFC_WRITE;
 }

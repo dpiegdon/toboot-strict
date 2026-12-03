@@ -1,6 +1,7 @@
 // Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
-// headers that are not a program's own are not booted; helpers for the
-// erase of every header's mask.  See CHANGELOG.md.
+// fixed layout: a program at page 8 (toboot-strict header) or at page 16
+// (Toboot V2/V1/legacy); no scanning for headers, no generation numbers,
+// no erase masks.  See CHANGELOG.md and API.md.
 
 #include "toboot-api.h"
 #include "toboot-internal.h"
@@ -11,8 +12,6 @@
 #define XXH_PRIVATE_API
 #include "xxhash.h"
 
-static const struct toboot_configuration *current_config = NULL;
-
 // Flash is mapped at address 0, so a flash offset is also its address.  The
 // host-side unit tests (tests/host) define this to point into a simulated
 // flash image instead; the device build is unaffected.
@@ -20,18 +19,7 @@ static const struct toboot_configuration *current_config = NULL;
 #define TB_FLASH_ADDR(offset) (offset)
 #endif
 
-uint32_t tb_first_free_address(void) {
-    extern uint32_t _eflash;
-    extern uint32_t _sdtext;
-    extern uint32_t _edtext;
-#define PADDR(x) ((uint32_t)&x)
-#define PAGE_SIZE 1024
-#define PAGE_ROUND_UP(x) ( (((uint32_t)(x)) + PAGE_SIZE-1) & (~(PAGE_SIZE-1)) ) 
-    return PAGE_ROUND_UP(PADDR(_eflash) + (PADDR(_edtext) - PADDR(_sdtext)));
-#undef PADDR
-#undef PAGE_SIZE
-#undef PAGE_ROUND_UP
-}
+#define HEADER(image) ((const struct toboot_configuration *)&(image)[TB_HEADER_OFFSET / 4])
 
 uint32_t tb_config_hash(const struct toboot_configuration *cfg) {
     return XXH32(cfg, sizeof(*cfg) - 4, TOBOOT_HASH_SEED);
@@ -41,129 +29,76 @@ void tb_sign_config(struct toboot_configuration *cfg) {
     cfg->reserved_hash = tb_config_hash(cfg);
 }
 
-int tb_valid_signature_at_page(uint32_t page) {
-    const struct toboot_configuration *cfg = (const struct toboot_configuration *)TB_FLASH_ADDR((page * 1024) + 0x94);
-    if (cfg->magic != TOBOOT_V2_MAGIC)
-        return -1;
-    
-    uint32_t calc_hash = tb_config_hash(cfg);
-    if (calc_hash != cfg->reserved_hash)
-        return -2;
+// The page a program belongs at, judged from its first page `image`
+// (vector table, then the header at 0x94): 8 for a toboot-strict header
+// with start 8, 16 for a Toboot V2 header with start 16, a V1 header naming
+// page 16 or no header at all; 0 for anything else, and for an initial stack
+// pointer outside RAM or a reset vector outside the program's own part of
+// the application area (from its first page to the end of flash).
+// Header hashes are not checked here (see tb_get_config()).
+unsigned tb_image_page(const uint32_t *image) {
+    extern uint32_t __ram_start__;
+    extern uint32_t __ram_end__;
+    extern uint32_t __app_end__;
+    const struct toboot_configuration *cfg = HEADER(image);
+    uint32_t v1 = image[0x98 / 4];
+    unsigned page = TB_APP16_PAGE;
 
-    return 0;
-}
-
-uint32_t tb_first_free_sector(void) {
-    return tb_first_free_address() / 1024;
-}
-
-// True if a valid header on a lower page names this page in its erase mask.
-static int tb_page_is_storage(uint32_t page) {
-    uint32_t lower;
-    for (lower = tb_first_free_sector(); lower < page; lower++)
-        if (!tb_valid_signature_at_page(lower)
-         && ((tb_erase_mask_at_page(lower) >> page) & 1))
-            return 1;
-    return 0;
-}
-
-const struct toboot_configuration *tb_get_config(void) {
-    extern uint32_t __app_start__;
-
-    // When examining every application in flash, find the newest program
-    // with the highest generation counter.
-    uint32_t newest_generation = 0;
-
-    // Fake toboot config, for v1 and v0 programs.
-    static struct toboot_configuration fake_config;
-
-    if (current_config)
-        return current_config;
-
-    // Look for a V2 header
-    uint32_t page;
-    for (page = 1; page < 65536/1024; page++) {
-        if (!tb_valid_signature_at_page(page)) {
-            const struct toboot_configuration *test_cfg = (const struct toboot_configuration *)TB_FLASH_ADDR((page * 1024) + 0x94);
-            // The header only has an unkeyed checksum, so data that an
-            // application stored on behalf of a host can pass for one.
-            // Such data must not choose what is booted.  A program's
-            // header lies in the program's first page, and a page that a
-            // header further down names for erasure is that program's
-            // storage, not another program.
-            if (test_cfg->start != page || tb_page_is_storage(page))
-                continue;
-            if (test_cfg->reserved_gen > newest_generation) {
-                newest_generation = test_cfg->reserved_gen;
-                current_config = test_cfg;
-            }
-        }
-    }
-
-    if (current_config)
-        return current_config;
-
-    // No V2 header found, so create one.
-    
-    // Fake V2 magic
-    fake_config.magic = TOBOOT_V2_MAGIC;
-
-    if (((*((uint32_t *)TB_FLASH_ADDR(((uint32_t)&__app_start__) + 0x98))) & TOBOOT_V1_MAGIC_MASK) == TOBOOT_V1_MAGIC)
-        // Applications that know about Toboot will indicate their block
-        // offset by placing a magic byte at offset 0x98.
-        // Ordinarily this would be the address offset for IRQ 22,
-        // but since there are only 20 IRQs on the EFM32HG, there are three
-        // 32-bit values that are unused starting at offset 0x94.
-        // We already use offset 0x94 for "disable boot", so use offset 0x98
-        // in the incoming stream to indicate flags for Toboot.
-        fake_config.start = ((*((uint32_t *)TB_FLASH_ADDR(((uint32_t)&__app_start__) + 0x98))) & TOBOOT_V1_APP_PAGE_MASK) >> TOBOOT_V1_APP_PAGE_SHIFT;
-    else
-        // Default to offset 0x4000
-        fake_config.start = 16;
-
-    // Leave interrupts enabled (and indicate the header is fake)
-    fake_config.config = TOBOOT_CONFIG_FLAG_ENABLE_IRQ | TOBOOT_CONFIG_FAKE;
-
-    // Lock out bootloader entry, if the magic value is present
-    if (((*((uint32_t *)TB_FLASH_ADDR(((uint32_t)&__app_start__) + 0x94))) & TOBOOT_V1_CFG_MAGIC_MASK) == TOBOOT_V1_CFG_MAGIC)
-        fake_config.lock_entry = TOBOOT_LOCKOUT_MAGIC;
-    else
-        fake_config.lock_entry = 0;
-
-    // Don't erase anything in particular
-    fake_config.erase_mask_lo = 0;
-    fake_config.erase_mask_hi = 0;
-
-    // Calculate a valid hash
-    tb_sign_config(&fake_config);
-
-    return &fake_config;
-}
-
-// Erase mask (bit n = page n) of the header at the given page.  The caller
-// checks that the header is valid.
-uint64_t tb_erase_mask_at_page(uint32_t page) {
-    const struct toboot_configuration *cfg = (const struct toboot_configuration *)TB_FLASH_ADDR((page * 1024) + 0x94);
-    return ((uint64_t)cfg->erase_mask_hi << 32) | cfg->erase_mask_lo;
-}
-
-uint32_t tb_generation(const struct toboot_configuration *cfg) {
-    if (!cfg)
+    if (cfg->magic == TOBOOT_STRICT_MAGIC)
+        page = cfg->start == TB_APP_PAGE ? TB_APP_PAGE : 0;
+    else if (cfg->magic == TOBOOT_V2_MAGIC)
+        page = cfg->start == TB_APP16_PAGE ? TB_APP16_PAGE : 0;
+    else if ((v1 & TOBOOT_V1_APP_MAGIC_MASK) == TOBOOT_V1_APP_MAGIC &&
+             ((v1 >> TOBOOT_V1_APP_PAGE_SHIFT) & 0xff) != TB_APP16_PAGE)
+        page = 0;
+    if (image[0] < (uint32_t)&__ram_start__ || image[0] > (uint32_t)&__ram_end__ ||
+        image[1] < page * TB_PAGE_SIZE || image[1] >= (uint32_t)&__app_end__)
         return 0;
-    return cfg->reserved_gen;
+    return page;
 }
 
+// The configuration of the installed program; its `start` is the page to
+// boot (8 or 16), or 0 if there is nothing to boot.
+//  - If the first word of page 8 is TB_PAGE16_MARKER (written last by a
+//    complete page-16 download), the program at page 16 is checked.
+//  - Otherwise page 8 is checked.
+// Each program must pass tb_image_page() for its own page, and a header with
+// a magic must carry a correct hash.  V1 and legacy programs get the
+// configuration upstream Toboot gives them.
+const struct toboot_configuration *tb_get_config(void) {
+    static const struct toboot_configuration none;
+    static struct toboot_configuration legacy;
+    const uint32_t *p8 = (const uint32_t *)TB_FLASH_ADDR(TB_APP_START);
+    const uint32_t *p = p8;
+    unsigned page = TB_APP_PAGE;
+
+    if (p8[0] == TB_PAGE16_MARKER) {
+        p = (const uint32_t *)TB_FLASH_ADDR(TB_APP16_START);
+        page = TB_APP16_PAGE;
+    }
+    if (tb_image_page(p) != page)
+        return &none;
+    if (HEADER(p)->magic == TOBOOT_STRICT_MAGIC || HEADER(p)->magic == TOBOOT_V2_MAGIC)
+        return HEADER(p)->reserved_hash == tb_config_hash(HEADER(p)) ? HEADER(p) : &none;
+
+    // V1 or legacy at page 16: interrupts enabled, no autorun, and the V1
+    // lock-out of the pad entry, as upstream.
+    legacy.start = TB_APP16_PAGE;
+    legacy.config = TOBOOT_CONFIG_FLAG_ENABLE_IRQ;
+    if ((p[TB_HEADER_OFFSET / 4] & TOBOOT_V1_CFG_MAGIC_MASK) == TOBOOT_V1_CFG_MAGIC)
+        legacy.lock_entry = TOBOOT_LOCKOUT_MAGIC;
+    return &legacy;
+}
+
+// The bootloader's own header, as in upstream Toboot.  Only for tools that
+// identify a Toboot image by it; the bootloader never reads it.
 __attribute__ ((used, section(".toboot_configuration"))) struct toboot_configuration toboot_configuration = {
     .magic = TOBOOT_V2_MAGIC,
-
-    // The current "generation" flag sits at the same location as the
-    // old Toboot "Config" flag.  By setting "reserved_gen" to this value,
-    // we can make the V1 bootloader treat V2 images as valid.
+    // Upstream: the V1 application magic, so that a V1 bootloader treated
+    // this image as valid.
     .reserved_gen = TOBOOT_V1_APP_MAGIC,
-
     .start = 0,
     .config = 0,
-
     .lock_entry = 0,
     .erase_mask_lo = 0,
     .erase_mask_hi = 0,

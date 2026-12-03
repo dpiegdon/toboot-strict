@@ -1,3 +1,6 @@
+// Modified 2026 for toboot-strict by David Piegdon <dgit@piegdon.de>:
+// USB product string.  See CHANGELOG.md.
+
 #ifndef BOARD_H_
 #define BOARD_H_
 
@@ -26,8 +29,10 @@
 #    define VENDOR_ID                 0x1209    // pid.codes
 #    define PRODUCT_ID                0x70b1    // Assigned to Tomu project
 #    define MANUFACTURER_NAME         u"Kosagi"
-#    define PRODUCT_NAME              u"Tomu Bootloader (0) " GIT_VERSION
-#    define REASON_OFFSET             17        // index of reason code in product name
+// toboot-strict: "toboot-strict (N) <version>", N being the entry reason;
+// TOBOOT_NAME and GIT_VERSION come from ../version.mk via the Makefile.
+#    define PRODUCT_NAME              TOBOOT_NAME u" (0) " GIT_VERSION
+#    define REASON_OFFSET             (sizeof(TOBOOT_NAME) / 2 + 1) // index of reason code in product name
 // USB features
 #    define ENABLE_WEBUSB
 #    define LANDING_PAGE_URL          "dfu.tomu.im"

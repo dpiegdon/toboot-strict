@@ -2,7 +2,7 @@
 # Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
 #
 # Name and version of this bootloader as users see it: in the USB product
-# string ("Tomu Bootloader (N) <TOBOOT_VERSION>") and in the names of the
+# string ("<TOBOOT_NAME> (N) <TOBOOT_VERSION>") and in the names of the
 # release images.  Deliberately independent of git tags, so that every clone
 # and every source tarball builds the same, identifiable string.
 #
@@ -11,5 +11,5 @@
 
 TOBOOT_NAME     = toboot-strict
 TOBOOT_BASE     = v2.0-rc7
-TOBOOT_REVISION = 1
+TOBOOT_REVISION = 2
 TOBOOT_VERSION  = $(TOBOOT_BASE)+$(TOBOOT_NAME).$(TOBOOT_REVISION)

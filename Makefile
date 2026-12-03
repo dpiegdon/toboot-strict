@@ -30,7 +30,7 @@ release:
 	$(MAKE) -C toboot $(REPRO)
 	$(MAKE) -C booster clean
 	$(MAKE) -C booster $(REPRO)
-	cc -O2 -Wall -o booster/make-booster booster/make-booster.c
+	cc -O2 -Wall -Wextra -o booster/make-booster booster/make-booster.c
 	rm -rf $(RELEASE)
 	mkdir -p $(RELEASE)
 	cp toboot/toboot.bin  $(RELEASE)/$(NAME).bin
@@ -41,10 +41,12 @@ release:
 	dfu-suffix --vid 0x1209 --pid 0x70b1 --add $(RELEASE)/$(NAME)-boosted.dfu
 	python3 tests/verify_release.py --name $(NAME) --version '$(TOBOOT_VERSION)' \
 		--booster booster/booster.bin --booster-elf booster/booster.elf $(RELEASE)
+	$(MAKE) -C tests/host test
+	# Only after every check has passed, so a failed run leaves no
+	# complete-looking release directory.
+	cp -r LICENSE LICENSES.md LICENSES $(RELEASE)/
 	cd $(RELEASE) && sha256sum $(NAME).bin $(NAME).elf $(NAME).ihex \
 		$(NAME)-boosted.bin $(NAME)-boosted.dfu > SHA256SUMS
-	cp -r LICENSE LICENSES.md LICENSES $(RELEASE)/
-	$(MAKE) -C tests/host test
 	@cat $(RELEASE)/SHA256SUMS
 
 clean:
