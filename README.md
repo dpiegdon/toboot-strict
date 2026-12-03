@@ -267,9 +267,11 @@ than committed.
 
 ## Installing or updating toboot-strict.2
 
-> **Risk.** Version 2 has **not run on hardware at all**. Version 1 was tested on one Tomu (update
-> from upstream, `tests/check_dfu_erase.py`, installing and running tomu-fido2); version 2's
-> download rules, boot decision and updater changes have been tested in simulation only. A failed
+> **Risk.** Version 2 has been tested on one Tomu only (2026-12-03): update from toboot-strict.1,
+> `tests/check_dfu_erase.py` with `--erase-test`, start in the bootloader with nothing installed,
+> installing and running tomu-fido2 with its hardware test. Not yet tried on hardware: the update
+> from upstream Toboot and from version 2 itself, interrupted downloads, programs at page 16 and
+> the way back to upstream. A failed
 > or interrupted bootloader update leaves the key unusable until it is reflashed through SWD (see
 > [openocd/](openocd/)). Try it on one expendable key first, with an SWD probe at hand.
 >
@@ -319,7 +321,9 @@ The same file works whatever Toboot is installed (upstream, toboot-strict.1, tob
 
 ## Hardware test plan for version 2
 
-Version 2 has not run on hardware. Test it on one expendable key, with an SWD probe ready
+Steps 2 to 5 and 7 (without its timing) have passed on one Tomu (2026-12-03, update from
+toboot-strict.1); the others
+have not been tried. Test a new key, or a new build, on one expendable key, with an SWD probe ready
 ([openocd/](openocd/)), in this order: each step is less destructive than the next, and a
 problem should show at the earliest possible step. **Stop** at the first unexpected result and
 keep the key as it is for analysis.
