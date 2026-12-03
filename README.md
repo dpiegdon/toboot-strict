@@ -296,7 +296,7 @@ The same file works whatever Toboot is installed (upstream, toboot-strict.1, tob
    erases the whole application area first. dfu-util may report an error at the very end when
    the device resets; that is expected.
 4. The key reboots into the updater. It checks the embedded image, rewrites pages 0 to 7, erases
-   its own first page and resets into the new bootloader (LEDs blink). This takes well under a
+   its own first page and resets into the new bootloader (LEDs blink). This takes about a
    second. **Do not unplug the key until the LEDs blink.** That moment is the only point where a
    power loss can brick it.
 5. Confirm: `dfu-util -l` and `dmesg` must now show `toboot-strict (1) v2.0-rc7+toboot-strict.2`
@@ -328,7 +328,7 @@ keep the key as it is for analysis.
    (checksum compared), dfu-util, python3 with pyusb, and the firmware images at hand.
 2. **Install the bootloader** (destroys the installed firmware and its keys), as in
    "Installing or updating" above. Expected: dfu-util completes the download (an error at the
-   very end is normal), the LEDs blink within a second, `dfu-util -l` shows
+   very end is normal), the LEDs blink within about two seconds, `dfu-util -l` shows
    `toboot-strict (1) v2.0-rc7+toboot-strict.2`. **Stop** if the key does not enumerate at all
    (bricked: SWD), or still shows the old string after a re-plug. The old string with reason 2
    (`... (2) ...`) means the updater started three times and refused to write each time (its

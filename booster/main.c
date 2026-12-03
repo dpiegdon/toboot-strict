@@ -131,24 +131,29 @@ void Reset_Handler(void)
     }
 
     // Disable the watchdog timer.  (toboot-strict: rewriting pages 0 to 7
-    // takes longer than the watchdog period, so this must take effect.  The
-    // CTRL write goes through the low-energy interface: its clock must run,
-    // the watchdog must not be locked, and the write must have been
-    // synchronised.  If any of that fails, reset before anything is erased;
-    // the bootloader counts the failed start, and after three it stays in
-    // DFU mode.)
+    // takes longer than the watchdog period, so this must have taken effect
+    // before the first erase.  WDOG_SYNCBUSY cannot tell: clearing EN resets
+    // the watchdog module and halts the synchronisation in progress
+    // (reference manual, "WDOG - Register access"), so the busy flag may
+    // stay set for ever.  Instead, stay here for several watchdog periods
+    // (65 cycles of the ULFRCO, at most about 100 ms): a watchdog that is
+    // still running resets the chip now, before anything is erased; the
+    // bootloader counts the failed start, and after three it stays in DFU
+    // mode.)
     CMU->HFCORECLKEN0 |= CMU_HFCORECLKEN0_LE;
-    for (page_offset = 0; WDOG->SYNCBUSY & WDOG_SYNCBUSY_CTRL; page_offset++)
-        if (page_offset > 1000000)
-            NVIC_SystemReset();
-    if (WDOG->CTRL & WDOG_CTRL_LOCK)
-        NVIC_SystemReset();
-    WDOG->CTRL = 0;
-    for (page_offset = 0; WDOG->SYNCBUSY & WDOG_SYNCBUSY_CTRL; page_offset++)
-        if (page_offset > 1000000)
-            NVIC_SystemReset();
     if (WDOG->CTRL & WDOG_CTRL_EN)
-        NVIC_SystemReset();
+    {
+        // A write to CTRL still being synchronised must finish first.  If
+        // it never does, the running watchdog ends the wait.
+        while (WDOG->SYNCBUSY & WDOG_SYNCBUSY_CTRL)
+            ;
+        WDOG->CTRL = 0;
+    }
+    // At least 4 CPU cycles per round: 0.5 s or more at 14 MHz, 0.25 s at
+    // the fastest HFRCO band.
+    for (page_offset = 0; page_offset < 1750000; page_offset++)
+        if (WDOG->CTRL & WDOG_CTRL_EN)
+            NVIC_SystemReset();
 
     // Reset the boot counter, to prevent boot loops
     toboot_runtime.boot_count = 0;

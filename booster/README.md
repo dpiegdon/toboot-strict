@@ -57,10 +57,12 @@ Changes in this fork (see CHANGELOG.md):
   0 to 7), an initial stack pointer in RAM and a reset vector inside the payload, and the
   xxHash. `make-booster` refuses payloads that would fail these checks.
 * Before it erases anything it turns the watchdog off and makes sure it is off: it enables the
-  low-energy interface clock, waits (bounded) for the watchdog's register synchronisation,
-  refuses a locked watchdog, writes CTRL = 0 and checks EN after the synchronisation. If any of
-  that fails it resets without writing anything; after three such starts the bootloader stays in
-  DFU mode (entry reason 2). Rewriting the bootloader takes longer than the watchdog period, so
+  low-energy interface clock, writes CTRL = 0 and then waits for several watchdog periods
+  (about half a second). A watchdog that is still running resets the key during that wait,
+  before anything is written; after three such starts the bootloader stays in DFU mode (entry
+  reason 2). It does not wait for WDOG_SYNCBUSY after the write: clearing EN halts the
+  synchronisation, and the flag can stay set for ever (the first release of toboot-strict.2
+  did wait, and therefore never installed anything on hardware). Rewriting the bootloader takes longer than the watchdog period, so
   a watchdog reset in the middle would brick the key.
 * It erases all eight bootloader pages (0 to 7), also those after the payload, so nothing a
   previous program left there survives, and writes only the payload (it used to copy whole

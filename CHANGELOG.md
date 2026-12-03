@@ -54,9 +54,11 @@ Not compatible with Toboot's conventions any more; see the README's
   DNLOAD that followed another one without a control read in between was
   taken as complete at once, with the previous block's data.
 - Booster: before it erases anything it now enables the low-energy interface
-  clock, waits (bounded) for the watchdog's register synchronisation, checks
-  that the watchdog is not locked, turns it off and checks that it is off;
-  otherwise it resets without writing anything.
+  clock, turns the watchdog off and waits for several watchdog periods, so
+  that a watchdog that is still running resets the key before anything is
+  written rather than in the middle. (It does not wait for WDOG_SYNCBUSY
+  after clearing EN: on hardware that flag never cleared, and a first
+  version that waited for it refused to install.)
 - `make release` writes SHA256SUMS and the license files only after all
   tests and checks have passed. `verify_release.py` also checks that the
   booster has no .data section (its final code is inlined) and that the code
