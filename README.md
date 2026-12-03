@@ -5,7 +5,8 @@ toboot-strict is a USB DFU bootloader for the
 whole application area before it installs anything**, and starts a program
 only after a complete download. It is a fork of
 [Toboot](https://github.com/im-tomu/toboot), made for keys that keep secrets
-in flash, such as the tomu-fido2 security-key firmware.
+in flash, such as the security-key firmware
+[tomu-fido2](https://github.com/dpiegdon/tomu-fido2).
 
 Repository: <https://github.com/dpiegdon/tomu-strict>
 
