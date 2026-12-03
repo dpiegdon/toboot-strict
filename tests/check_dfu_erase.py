@@ -21,7 +21,7 @@ download in this bootloader session).
    a block 0 with a Toboot V2 header naming page 64.  toboot-strict.1
    refuses it because page 64 lies outside the flash (errADDRESS, 8);
    toboot-strict.2 refuses it because a Toboot header must name page 16
-   (errFILE, 10).
+   (errFILE, 2).
 4. If B says toboot-strict.2, further probes of its rules, each refused
    before anything is erased: a block 0 with the toboot-strict magic but
    start 16; with a Toboot V2 header naming page 8; with a stack pointer
@@ -64,8 +64,10 @@ STATES = {0: "appIDLE", 1: "appDETACH", 2: "dfuIDLE", 3: "dfuDNLOAD-SYNC",
           7: "dfuMANIFEST", 8: "dfuMANIFEST-WAIT-RESET", 9: "dfuUPLOAD-IDLE",
           10: "dfuERROR"}
 dfuIDLE, dfuDNLOAD_SYNC, dfuDNBUSY, dfuDNLOAD_IDLE, dfuERROR = 2, 3, 4, 5, 10
-errADDRESS, errNOTDONE, errFILE = 8, 9, 10
-STATUS = {0: "OK", 8: "errADDRESS", 9: "errNOTDONE", 10: "errFILE", 15: "errSTALLEDPKT"}
+errFILE, errADDRESS, errNOTDONE = 2, 8, 9
+STATUS = {0: "OK", 1: "errTARGET", 2: "errFILE", 3: "errWRITE", 4: "errERASE", 5: "errCHECK_ERASED",
+          6: "errPROG", 7: "errVERIFY", 8: "errADDRESS", 9: "errNOTDONE", 10: "errFIRMWARE",
+          15: "errSTALLEDPKT"}
 
 
 def block0(magic, start, sp=0x20002000, entry=0x4001):
