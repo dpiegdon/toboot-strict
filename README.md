@@ -90,12 +90,14 @@ on Toboot and on every version of toboot-strict.
 > leaves a key that only an SWD probe can revive** (see [openocd/](openocd/)).
 > The update also erases the installed program and its data.
 
-1. Build `release/toboot-strict-boosted.dfu` (see below) or download it from a
-   release, and compare its checksum with `SHA256SUMS`.
+1. Take `toboot-strict-boosted.dfu` of a released version from
+   [dist/](dist/), or build it (`release/toboot-strict-boosted.dfu`, see
+   below), and compare its checksum with `SHA256SUMS`.
 2. Enter the bootloader and install the updater:
 
        dfu-util -d 1209:70b1 -D toboot-strict-boosted.dfu
 
+   (`make install` does this with the newest version in `dist/`.)
    dfu-util may report an error at the very end, when the key resets.
 3. **Do not unplug the key until the LEDs alternate again**, a second or two
    later.
@@ -132,6 +134,8 @@ token, and the ways into the bootloader.
 
     make test       # host tests; needs gcc with ASan/UBSan and make
     make release    # needs arm-none-eabi-gcc, dfu-suffix (from dfu-util) and python3
+    make dist       # the same, then stores the images in dist/ (when tagging a version)
+    make install    # installs the newest bootloader in dist/ with dfu-util
 
 `make release` runs the tests and writes the images to `release/`:
 
@@ -143,7 +147,9 @@ token, and the ways into the bootloader.
 | `SHA256SUMS`, license files | checksums and what a distributor has to ship |
 
 The build is reproducible: the same sources and toolchain give the same
-files.
+files. Another toolchain can give a different, untested bootloader, so the
+images that were tested for each released version are kept in
+[dist/](dist/README.md).
 
 The host tests run the bootloader's real download and boot code against a
 simulated flash, with power cuts at every flash operation, and check
