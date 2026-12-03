@@ -69,7 +69,7 @@ dist: release
 	  for f in $(IMAGES); do \
 	    cmp -s $(RELEASE)/$$f $(DIST)/$$f || { \
 	      echo "dist: $$f differs from the image stored in $(DIST)."; \
-	      echo "dist: keeping the stored one.  Raise TOBOOT_REVISION in"; \
+	      echo "dist: keeping the stored one.  Raise TOBOOT_VERSION in"; \
 	      echo "dist: version.mk for a new version, or run make dist FORCE=1."; \
 	      exit 1; }; \
 	  done; \

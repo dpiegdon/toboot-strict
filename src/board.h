@@ -28,14 +28,15 @@
 // USB identifiers
 #    define VENDOR_ID                 0x1209    // pid.codes
 #    define PRODUCT_ID                0x70b1    // Assigned to Tomu project
-#    define MANUFACTURER_NAME         u"Kosagi"
+// toboot-strict: was "Kosagi", the makers of Toboot.
+#    define MANUFACTURER_NAME         TOBOOT_NAME
 // toboot-strict: "toboot-strict (N) <version>", N being the entry reason;
 // TOBOOT_NAME and GIT_VERSION come from ../version.mk via the Makefile.
 #    define PRODUCT_NAME              TOBOOT_NAME u" (0) " GIT_VERSION
 #    define REASON_OFFSET             (sizeof(TOBOOT_NAME) / 2 + 1) // index of reason code in product name
 // USB features
-#    define ENABLE_WEBUSB
-#    define LANDING_PAGE_URL          "dfu.tomu.im"
+// toboot-strict: no WebUSB.  Toboot announced the landing page
+// "dfu.tomu.im", the Tomu project's web flashing tool.
 #    define ENABLE_WCID
 #elif TOBOOT_BOARD == TOBOOT_BOARD_BAM_03
 // Master Caution LED at PD7

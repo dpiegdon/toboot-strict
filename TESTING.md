@@ -58,11 +58,11 @@ With the key in bootloader mode and freshly plugged in:
     python3 tests/hw/check_dfu_erase.py
 
 It needs pyusb (`pip install pyusb`) and libusb-1.0. It reads the product string and sends
-requests that toboot-strict refuses without writing anything; on toboot-strict.2 it must end
-with `OK: the toboot-strict.2 block-0 rules hold`. On *upstream* Toboot its first probe is
+requests that toboot-strict refuses without writing anything; on toboot-strict 3.0 it must end
+with `OK: the toboot-strict 3.0 block-0 rules hold`. On *upstream* Toboot its first probe is
 accepted and **erases flash page 51** (`--page P` to choose another, `--unmapped` for an
 unverified variant that writes nothing); run it there only as a demonstration.
-`--erase-test` additionally measures the full erase on toboot-strict.2: it **erases the whole
+`--erase-test` additionally measures the full erase on toboot-strict 3.0: it **erases the whole
 application area** and leaves nothing bootable.
 
 ## Hardware test plan
@@ -78,13 +78,13 @@ step is less destructive than the next, and a problem should show at the earlies
 2. **Install the bootloader** (destroys the installed firmware and its keys), as in
    the README ("Installing or updating the bootloader"). Expected: dfu-util completes the download (an error at the
    very end is normal), the LEDs blink within about two seconds, `dfu-util -l` shows
-   `toboot-strict (1) v2.0-rc7+toboot-strict.2`. **Stop** if the key does not enumerate at all
+   `toboot-strict (1) v3.0`. **Stop** if the key does not enumerate at all
    (bricked: SWD), or still shows the old string after a re-plug. The old string with reason 2
    (`... (2) ...`) means the updater started three times and refused to write each time (its
    checks of the image or of the watchdog failed): the old bootloader is intact and the updater
    is still installed; report it.
 3. **Rules, writing nothing:** `python3 tests/hw/check_dfu_erase.py`. Expected: probe A refused,
-   "behaves like toboot-strict.2", "OK: the toboot-strict.2 block-0 rules hold". **Stop** on
+   "behaves like toboot-strict 3.0", "OK: the toboot-strict 3.0 block-0 rules hold". **Stop** on
    anything else.
 4. **Erase timing:** `python3 tests/hw/check_dfu_erase.py --erase-test`. Expected: at least 56
    GETSTATUS answered dfuDNBUSY, about 1.1 to 1.6 s in total (56 page erases of about 20 ms
@@ -107,7 +107,7 @@ step is less destructive than the next, and a problem should show at the earlies
 9. **Abort during the erase:** start `dfu-util -D`, press Ctrl-C within the first second (during
    the erase), and run the same command again: it must complete (if it reports an error first,
    run it once more; a second failure is a **stop**).
-10. **Self-update:** install `toboot-strict-boosted.dfu` again on toboot-strict.2. Expected: as
+10. **Self-update:** install `toboot-strict-boosted.dfu` again on toboot-strict 3.0. Expected: as
     in step 2. Then reinstall the firmware.
 11. Optional, only on a key you can recover through SWD: go back to upstream Toboot (see the README)
     and forward again.

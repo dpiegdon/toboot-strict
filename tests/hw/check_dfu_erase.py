@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
 """Probe the download rules of the Toboot bootloader on a connected Tomu and
-tell upstream Toboot, toboot-strict.1 and toboot-strict.2 (or later) apart.
+tell upstream Toboot, toboot-strict.1 and toboot-strict 3.0 (or later) apart.
 
 Run it with the Tomu in bootloader mode, right after plugging it in (no other
 download in this bootloader session).
@@ -10,7 +10,7 @@ download in this bootloader session).
 1. The USB product string is read:
      upstream Toboot     "Tomu Bootloader (N) v2.0-rc7"
      toboot-strict.1     "Tomu Bootloader (N) v2.0-rc7+toboot-strict.1"
-     toboot-strict.2     "toboot-strict (N) v2.0-rc7+toboot-strict.2"
+     toboot-strict 3.0     "toboot-strict (N) v3.0"
 2. Probe A: one DFU_DNLOAD with block number PAGE (default 51) and 1024
    bytes of 0xFF, as the first block of a download.  toboot-strict (both
    versions) refuses it and writes nothing.  Upstream Toboot accepts it and
@@ -20,14 +20,14 @@ download in this bootloader session).
 3. Probe B (only if A was refused; writes nothing on either toboot-strict):
    a block 0 with a Toboot V2 header naming page 64.  toboot-strict.1
    refuses it because page 64 lies outside the flash (errADDRESS, 8);
-   toboot-strict.2 refuses it because a Toboot header must name page 16
+   toboot-strict 3.0 refuses it because a Toboot header must name page 16
    (errFILE, 2).
-4. If B says toboot-strict.2, further probes of its rules, each refused
+4. If B says toboot-strict 3.0, further probes of its rules, each refused
    before anything is erased: a block 0 with the toboot-strict magic but
    start 16; with a Toboot V2 header naming page 8; with a stack pointer
    outside RAM; and a zero-length DNLOAD without a download (errNOTDONE, 9).
 
---erase-test (toboot-strict.2 only, DESTRUCTIVE, asks again): starts a
+--erase-test (toboot-strict 3.0 only, DESTRUCTIVE, asks again): starts a
   download whose block 0 is a minimal page-16 program and counts the
   DFU_GETSTATUS requests answered with dfuDNBUSY while the bootloader erases
   pages 8 to 63 (one page per request: at least 56), then aborts the
@@ -166,7 +166,7 @@ def main():
     ap.add_argument("--unmapped", action="store_true",
                     help="probe A with block 64 (past the end of flash) instead; see above")
     ap.add_argument("--erase-test", action="store_true",
-                    help="toboot-strict.2: measure the full erase; DESTROYS the installed "
+                    help="toboot-strict 3.0: measure the full erase; DESTROYS the installed "
                          "firmware and its data")
     ap.add_argument("--vid", type=lambda x: int(x, 0), default=0x1209)
     ap.add_argument("--pid", type=lambda x: int(x, 0), default=0x70B1)
@@ -202,7 +202,7 @@ def main():
         product = ""
         print("cannot read the product string: %s" % e)
     if product.startswith(FORK_NAME + " ("):
-        claimed = "toboot-strict.2 or later"
+        claimed = "toboot-strict 3.0 or later"
     elif FORK_NAME + ".1" in product:
         claimed = "toboot-strict.1"
     elif product.startswith("Tomu Bootloader"):
@@ -217,7 +217,7 @@ def main():
               % (block, block * 1024, block * 1024 + 1023))
     if a.erase_test:
         print("--erase-test: ERASES the whole application area (firmware and keys) on "
-              "toboot-strict.2")
+              "toboot-strict 3.0")
     if not a.yes:
         if input("continue? [y/N] ").strip().lower() not in ("y", "yes"):
             return 2
@@ -248,7 +248,7 @@ def main():
     if st == errADDRESS:
         found = "toboot-strict.1"
     elif st == errFILE:
-        found = "toboot-strict.2 or later"
+        found = "toboot-strict 3.0 or later"
     else:
         print("INCONCLUSIVE: probe B answered status %s" % STATUS.get(st, st))
         return 3
@@ -268,7 +268,7 @@ def main():
                 block0(STRICT_MAGIC, 8, sp=0, entry=0x2001), errFILE)[0],
         refused(dfu, "zero-length DNLOAD without a download", 0, None, errNOTDONE)[0],
     ])
-    print("%s: the toboot-strict.2 block-0 rules %s" % (
+    print("%s: the toboot-strict 3.0 block-0 rules %s" % (
         "OK" if ok else "FAIL", "hold (nothing was written)" if ok else "do NOT hold"))
     if not ok:
         return 1

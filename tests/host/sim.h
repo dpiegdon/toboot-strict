@@ -28,7 +28,7 @@
 #define HASH_OFFSET  20u    /* offsetof(struct toboot_configuration, reserved_hash) */
 #define HASH_SEED    0x037a5cf1u
 #define V2_MAGIC     0x907070b2u      /* Toboot */
-#define STRICT_MAGIC 0x57c7b002u      /* toboot-strict.2 */
+#define STRICT_MAGIC 0x57c7b002u      /* toboot-strict 3.0 */
 #define PAGE16_MARKER 0x5167b016u    /* commit word of a page-16 program */
 #define RAM_START    0x20000008u
 #define RAM_END      0x20002000u

@@ -8,7 +8,7 @@ only after a complete download. It is a fork of
 in flash, such as the security-key firmware
 [tomu-fido2](https://github.com/dpiegdon/tomu-fido2).
 
-Repository: <https://github.com/dpiegdon/tomu-strict>
+Repository: <https://github.com/dpiegdon/toboot-strict>
 
 ## How it differs from Toboot
 
@@ -23,7 +23,7 @@ Unchanged: firmware is installed with `dfu-util`, without drivers; the USB IDs
 | Where programs go | any page, several programs, the newest wins | one program: at 0x4000 (Toboot programs) or at 0x2000 (toboot-strict programs, 8 KiB more room) |
 | Data kept across an update | pages left out of the erase mask | nothing |
 | RAM at reset | kept | cleared |
-| USB product string | `Tomu Bootloader (N) v2.0-rc7` | `toboot-strict (N) v2.0-rc7+toboot-strict.2` |
+| USB product string | `Tomu Bootloader (N) v2.0-rc7` | `toboot-strict (N) v3.0` |
 
 Toboot applications linked anywhere else than 0x4000, and applications that
 rely on erase masks or on several installed programs, do not work.
@@ -65,7 +65,7 @@ The LEDs then alternate red and green:
 
 ![Bootloader pattern](media/toboot-mode.gif?raw=true "Bootloader pattern")
 
-`dfu-util -l` and `dmesg` show `toboot-strict (N) v2.0-rc7+toboot-strict.2`;
+`dfu-util -l` and `dmesg` show `toboot-strict (N) v3.0`;
 N is the reason the bootloader was entered (see [API.md](API.md)). A key
 without a program, or after an interrupted download, comes up in the
 bootloader by itself.
@@ -101,7 +101,7 @@ on Toboot and on every version of toboot-strict.
    dfu-util may report an error at the very end, when the key resets.
 3. **Do not unplug the key until the LEDs alternate again**, a second or two
    later.
-4. `dfu-util -l` now shows `toboot-strict (N) v2.0-rc7+toboot-strict.2`.
+4. `dfu-util -l` now shows `toboot-strict (N) v3.0`.
    Install your program.
 
 A Tomu that has never had Toboot (it runs the SiLabs AN0042 serial bootloader,
@@ -161,11 +161,17 @@ hardware.
 
 ### Versioning
 
-The version is `<Toboot base>+toboot-strict.<revision>`, for example
-`v2.0-rc7+toboot-strict.2`. It is set in [version.mk](version.mk), not taken
-from git, so every clone and tarball builds the same string. It appears in the
-USB product string and in the names of the release files.
-[CHANGELOG.md](CHANGELOG.md) lists what changed in each revision.
+Versions are `v<major>.<minor>`. The numbering is this fork's own and
+starts at v3.0, to stay clear of Toboot's v2.0 release candidates. The version is set in [version.mk](version.mk), not
+taken from git, so every clone and tarball builds the same string. It appears
+in the USB product string, as the release tag and as the directory name under
+`dist/`. An earlier version of the fork was never released; it showed
+`Tomu Bootloader (N) v2.0-rc7+toboot-strict.1`.
+[CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+
+A release is one commit that sets the version and adds the images built from
+it to `dist/` (`make dist`); that commit gets the tag once the images have
+been tested on a key.
 
 ### Licensing and origin
 

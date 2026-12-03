@@ -14,7 +14,7 @@ extern struct booster_data booster_data;
 // Configure Toboot by identifying this as a V2 header.
 // Place the header at page 16, to maintain compatibility with
 // the serial bootloader and legacy programs.  (toboot-strict: upstream
-// Toboot, toboot-strict.1 and toboot-strict.2 and later all install a
+// Toboot, toboot-strict.1 and toboot-strict 3.0 and later all install a
 // program with this header at page 16, so the same updater works on all.)
 
 // Pages 0..7 belong to toboot-strict; all of them are rewritten.

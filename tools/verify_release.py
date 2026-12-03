@@ -8,8 +8,8 @@
   stack, its own header at 0x94, and the USB product string reads
   "toboot-strict (0) <version>".
 * The boosted updater: linked at 0x4000 with a Toboot V2 header, start 16,
-  so that upstream Toboot, toboot-strict.1 and toboot-strict.2 all install
-  it at page 16 (for toboot-strict.2 this is checked against a model of its
+  so that upstream Toboot, toboot-strict.1 and toboot-strict 3.0 all install
+  it at page 16 (for toboot-strict 3.0 this is checked against a model of its
   block-0 rule); it carries a byte-identical copy of the bootloader with the
   correct length and xxHash, laid out the way updater/main.c expects, and
   passes the booster's own checks of the payload (size within pages 0..7,
@@ -181,7 +181,7 @@ def main():
     bmagic, _bgen, bstart = struct.unpack_from("<IHB", boosted, 0x94)
     check(bmagic == V2_MAGIC and bstart == 16, "booster has a Toboot V2 header with start page 16")
     check(strict_block0_page(boosted[:PAGE]) == 16,
-          "toboot-strict.2 accepts the updater's block 0 as a page-16 program")
+          "toboot-strict 3.0 accepts the updater's block 0 as a page-16 program")
     size, xh = struct.unpack_from("<II", boosted, hdr)
     payload = boosted[hdr + 8:]
     check(size == len(tb), "payload_size (%d) equals the bootloader length" % size)

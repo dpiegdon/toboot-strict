@@ -32,7 +32,8 @@ CFLAGS     = $(ADD_CFLAGS) \
              -ffunction-sections -fdata-sections -fno-common \
              -fomit-frame-pointer -Os \
 	     -DTOBOOT_BOARD=TOBOOT_BOARD_$(BOARD) \
-             -DGIT_VERSION=u\"$(GIT_VERSION)\" -DTOBOOT_NAME=u\"$(TOBOOT_NAME)\" -std=gnu11
+             -DGIT_VERSION=u\"$(GIT_VERSION)\" -DTOBOOT_NAME=u\"$(TOBOOT_NAME)\" \
+             -DTOBOOT_BCD=$(TOBOOT_BCD) -std=gnu11
 LFLAGS     = $(ADD_LFLAGS) $(CFLAGS) \
              -nostartfiles \
              -Wl,--gc-sections \

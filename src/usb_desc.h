@@ -57,7 +57,7 @@ struct usb_string_descriptor_struct {
 };
 
 #define NUM_USB_BUFFERS           8
-#define DEVICE_VER                0x0101    // Bootloader version
+#define DEVICE_VER                TOBOOT_BCD // bcdDevice, from ../version.mk
 #define MANUFACTURER_NAME_LEN     (sizeof(MANUFACTURER_NAME) - 2)
 #define PRODUCT_NAME_LEN          (sizeof(PRODUCT_NAME) - 2)
 #define EP0_SIZE                  64

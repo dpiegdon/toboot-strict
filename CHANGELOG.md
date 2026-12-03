@@ -7,7 +7,12 @@ Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
 
 All notable changes of toboot-strict, the fork of Toboot started from upstream commit `a0b00ae`.
 
-## v2.0-rc7+toboot-strict.2 (unreleased)
+## v3.0
+
+USB: the manufacturer string is `toboot-strict` (was `Kosagi`), bcdDevice
+is the version (3.00), and the WebUSB landing page (`dfu.tomu.im`) is no
+longer announced; without it the device is a plain USB 2.0 device with no
+BOS descriptor.
 
 Not compatible with Toboot's conventions any more; see "How it
 differs from Toboot" in the README.
@@ -65,7 +70,7 @@ differs from Toboot" in the README.
   run while the flash is busy lies in RAM.
 - Booster (updater): one build, as before linked at 0x4000 with a Toboot V2
   header, so the same file installs toboot-strict on upstream Toboot,
-  toboot-strict.1 and toboot-strict.2. It now erases all eight bootloader
+  toboot-strict.1 and toboot-strict 3.0. It now erases all eight bootloader
   pages, writes only the payload (it used to copy whole pages, including
   flash after the payload), and refuses a payload under 1 KiB, over 8 KiB, or
   with an implausible stack pointer or reset vector. `make-booster` makes the

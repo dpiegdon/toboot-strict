@@ -555,7 +555,7 @@ bool usb_dnload(unsigned wValue, const uint8_t *data, unsigned wLength)
     if (wValue == 0)
         boundary();
     /* usb_setup() resets the offset for every DNLOAD with data (since
-     * toboot-strict.2; it also does when a control read completes).
+     * toboot-strict 3.0; it also does when a control read completes).
      * handle_out0(): one call per 64-byte OUT packet. */
     ep0_rx_offset = 0;
     for (unsigned k = 0; k * 64 < wLength; k++) {

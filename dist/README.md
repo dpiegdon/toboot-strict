@@ -1,7 +1,7 @@
 # Released images
 
 One directory per released version, named after the version (for example
-`v2.0-rc7+toboot-strict.2/`), holding the images that were built and tested
+`v3.0/`), holding the images that were built and tested
 for that version:
 
 | File | What |

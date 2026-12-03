@@ -119,7 +119,7 @@ Files changed by this fork, keeping their existing notices: `src/dfu.c`,
 `src/toboot-bl.ld`, `src/usb_dev.c`, `src/Makefile`,
 `updater/main.c`, `updater/booster.h`, `updater/make-booster.c`,
 `updater/README.md`, `.gitignore`.  `README.md` was rewritten.
-`API.md` was rewritten for toboot-strict.2 and keeps some of upstream's text;
+`API.md` was rewritten for toboot-strict 3.0 and keeps some of upstream's text;
 like upstream's, it carries no license notice of its own (repository
 license).
 

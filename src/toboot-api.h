@@ -97,7 +97,7 @@ struct toboot_configuration {
 #define TOBOOT_V2_MAGIC         0x907070b2
 #define TOBOOT_V2_MAGIC_MASK    0xffffffff
 
-/// toboot-strict (from v2.0-rc7+toboot-strict.2): magic of an application
+/// toboot-strict (from v3.0): magic of an application
 /// header for toboot-strict.  Same structure, position (offset 0x94 of the
 /// application's first page, which must be page 8) and hash as a Toboot V2
 /// header, but a different magic value, so that images for toboot-strict and

@@ -17,7 +17,7 @@ without erasing anything; a header planted in application data replaces the mask
 the erase can be exploited with a power cut; RAM of the previous application survives. Version 1
 of this fork fixed those while keeping Toboot's conventions: headers on any page, the union of all
 erase masks, header pages erased last, generation numbers deciding what boots. Those conventions
-were where the complexity, and most of the findings, came from. Version 2 drops them. The analysis
+were where the complexity, and most of the findings, came from. Version 3.0 drops them. The analysis
 of version 1 and upstream is kept in the git history (README of `v2.0-rc7+toboot-strict.1`) and in
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -101,7 +101,7 @@ The bootloader cannot rewrite itself. An updater ("booster", [updater/](updater/
 like any program; when it runs, it checks the bootloader image it carries (size, vectors, xxHash),
 erases pages 0 to 7, writes the new bootloader, erases its own first page and resets into the new
 bootloader. The updater of this fork is a page-16 program, so **the same file installs toboot-
-strict on upstream Toboot, on toboot-strict.1 and on toboot-strict.2**. A power cut while it
+strict on upstream Toboot, on toboot-strict.1 and on toboot-strict 3.0**. A power cut while it
 rewrites pages 0 to 7 (well under a second) leaves a key that needs an SWD probe. A power cut
 after that but before it erased its own first page leaves the new bootloader with the updater
 still installed; the bootloader stays in DFU mode at power-on (the updater does not set the
@@ -110,7 +110,7 @@ an application replaces it.
 
 ## Images for toboot-strict on upstream Toboot
 
-What upstream Toboot and toboot-strict.1 do with an image built for toboot-strict.2 (linked at
+What upstream Toboot and toboot-strict.1 do with an image built for toboot-strict 3.0 (linked at
 0x2000, toboot-strict magic), read from their source and checked in the host simulation: they do
 not recognise the magic, so they treat it as a legacy program and load it at page 16 (0x4000), 8
 KiB above where it was linked. Its reset vector (somewhere above 0x2000) passes their sanity check,

@@ -71,7 +71,11 @@ struct usb_bos_descriptor {
 static const uint8_t device_descriptor[] = {
         18,                                     // bLength
         1,                                      // bDescriptorType
-        0x10, 0x02,                             // bcdUSB
+#ifdef ENABLE_WEBUSB
+        0x10, 0x02,                             // bcdUSB 2.1: has a BOS descriptor
+#else
+        0x00, 0x02,                             // bcdUSB 2.0 (toboot-strict: no BOS descriptor without WebUSB)
+#endif
         0x00,                                   // bDeviceClass
         0x00,                                   // bDeviceSubClass
         0x00,                                   // bDeviceProtocol

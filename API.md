@@ -1,13 +1,13 @@
 <!--
-Rewritten 2026 for toboot-strict.2 by David Piegdon <dgit@piegdon.de>. The
+Rewritten 2026 for toboot-strict 3.0 by David Piegdon <dgit@piegdon.de>. The
 upstream Toboot API V2.0 document it replaces is in the history of this
 file; parts of the boot-token and watchdog sections are upstream's text.
 Covered by the repository license, see LICENSES.md.
 -->
 
-# toboot-strict application interface (version 2)
+# toboot-strict application interface
 
-This is the interface between toboot-strict `v2.0-rc7+toboot-strict.2` (and later, until this
+This is the interface between toboot-strict `v3.0` (and later, until this
 document says otherwise) and the programs it installs and starts. It differs from upstream
 Toboot's API V2.0 in where programs go, what is erased and what boots; the header structure,
 the boot token and the USB interface are Toboot's.
@@ -220,7 +220,7 @@ right away. A quick hack to disable it:
 
 ## 8. USB product string
 
-`toboot-strict (N) <version>`, for example `toboot-strict (4) v2.0-rc7+toboot-strict.2`. N is the
+`toboot-strict (N) <version>`, for example `toboot-strict (4) v3.0`. N is the
 reason the bootloader runs: 1 boot token, 2 three failed boots, 3 no program, 4 pads shorted,
 5 power-on without autorun. They are tested in the order 5, 1, 4, 2, 3, and the first that
 applies is shown: at power-on, a key without a program, or with a program without autorun,

@@ -51,8 +51,8 @@ toboot-strict
 Changes in this fork (see CHANGELOG.md):
 
 * The updater is linked at 0x4000 with a Toboot V2 header naming page 16. Upstream Toboot,
-  toboot-strict.1 and toboot-strict.2 all install such a program at page 16, so one file
-  updates all of them. toboot-strict.2 erases the whole application area before it installs it.
+  toboot-strict.1 and toboot-strict 3.0 all install such a program at page 16, so one file
+  updates all of them. toboot-strict 3.0 erases the whole application area before it installs it.
 * Before it writes anything it checks the payload: 1024 to 8192 bytes (it must fit into pages
   0 to 7), an initial stack pointer in RAM and a reset vector inside the payload, and the
   xxHash. `make-booster` refuses payloads that would fail these checks.
@@ -61,7 +61,7 @@ Changes in this fork (see CHANGELOG.md):
   (about half a second). A watchdog that is still running resets the key during that wait,
   before anything is written; after three such starts the bootloader stays in DFU mode (entry
   reason 2). It does not wait for WDOG_SYNCBUSY after the write: clearing EN halts the
-  synchronisation, and the flag can stay set for ever (the first release of toboot-strict.2
+  synchronisation, and the flag can stay set for ever (the first release of toboot-strict 3.0
   did wait, and therefore never installed anything on hardware). Rewriting the bootloader takes longer than the watchdog period, so
   a watchdog reset in the middle would brick the key.
 * It erases all eight bootloader pages (0 to 7), also those after the payload, so nothing a

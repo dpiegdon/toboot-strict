@@ -1502,7 +1502,7 @@ static void test_updaters(void)
 
 /* What this bootloader does with an image of the other kind: for the
  * current sources a Toboot application; for the variants an image built
- * for toboot-strict.2 (linked at 0x2000, toboot-strict magic). */
+ * for toboot-strict 3.0 (linked at 0x2000, toboot-strict magic). */
 static void s_info(void *arg)
 {
     (void)arg;
@@ -1535,7 +1535,7 @@ static void info_foreign_image(void)
         ep_blank &= W->flash[ep * PAGE_SIZE + i] == 0xff;
     printf("info %s image given to this bootloader: final state %d status %d; pages written %#llx; "
            "after reset it reads its config at page %u: SP %#x entry %#x -> %s",
-           "a toboot-strict.2 page-8", st, status,
+           "a toboot-strict 3.0 page-8", st, status,
            (unsigned long long)written, start, sp, entry,
            boots ? "vectors pass the sanity check, it jumps" : "vectors fail the sanity check, stays");
     if (boots)

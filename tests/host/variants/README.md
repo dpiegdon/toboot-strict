@@ -46,7 +46,7 @@ see `../sim.c` for I1..I6):
   still intact (toboot-strict.1 erases header pages last on purpose), so a
   power cut leaves the old program bootable with part of its storage erased.
 * **I2 (bootloader pages written)**, on both: for them pages 6 and 7 are
-  application pages (they end at page 6); for toboot-strict.2 those belong
+  application pages (they end at page 6); for toboot-strict 3.0 those belong
   to the bootloader. Upstream also writes any page a host names as the first
   block ("a download starting with a block other than 0").
 * **I4/I6 (writes)**, on both: they program 0xFFFFFFFF words and rewrite
