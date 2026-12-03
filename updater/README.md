@@ -11,12 +11,12 @@ Usage
 First, compile booster.  Then, append the application header, and finally append the application itself.  This can be accomplished with `make-booster`.
 
 ````sh
-cd toboot/
+cd src/
 make
-cd ../booster/
+cd ../updater/
 make
 gcc make-booster.c -o make-booster
-./make-booster ../toboot/toboot.bin toboot-booster.bin
+./make-booster ../src/toboot.bin toboot-booster.bin
 ````
 
 The resulting `toboot-booster.bin` can be flashed with Toboot itself, or can be loaded using the legacy serial bootloader.

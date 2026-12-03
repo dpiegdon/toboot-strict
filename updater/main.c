@@ -5,8 +5,8 @@
 
 #include "booster.h"
 
-#include "../toboot/mcu.h"
-#include "../toboot/toboot-api.h"
+#include "../src/mcu.h"
+#include "../src/toboot-api.h"
 
 // Defined in the linker
 extern struct booster_data booster_data;

@@ -2,10 +2,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
  *
- * Host replacement for toboot/mcu.h, used only by the unit tests in
+ * Host replacement for src/mcu.h, used only by the unit tests in
  * tests/host.  It provides exactly the registers, constants and helpers that
- * toboot/dfu.c uses, backed by the flash-controller model in sim.c.
- * Register values are copied from toboot/mcu.h (EFM32HG).
+ * src/dfu.c uses, backed by the flash-controller model in sim.c.
+ * Register values are copied from src/mcu.h (EFM32HG).
  *
  * Every access to MSC goes through sim_msc_sync() first, which lets the model
  * act on the previous register write (a command written to WRITECMD, an

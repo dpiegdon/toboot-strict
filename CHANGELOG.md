@@ -92,11 +92,24 @@ differs from Toboot" in the README.
   against upstream and toboot-strict.1 (`tests/host/variants/v1/`, replacing
   the first-fix variant). The release updater and, if present next to the
   repository, upstream's prebuilt updater are downloaded in the tests.
-- `tests/check_dfu_erase.py` tells upstream, toboot-strict.1 and .2 apart and
+- `tests/hw/check_dfu_erase.py` tells upstream, toboot-strict.1 and .2 apart and
   probes the block-0 rules of .2 without writing; optional `--erase-test`.
+
+- `DESIGN.md` and `TESTING.md`; the README was rewritten.
+
+### Changed (layout)
+
+- The sources moved: `toboot/` is now `src/`, `booster/` is `updater/`,
+  `tests/check_dfu_erase.py` is `tests/hw/check_dfu_erase.py`,
+  `tests/verify_release.py` is `tools/verify_release.py`.  Older entries
+  below use the old names.
 
 ### Removed
 
+- Upstream's `tests/secure-erase/` (a test of erase masks, which are
+  ignored now), `blackmagicprobe/`, `API-1.0.md`, the top-level `tomu.ld`,
+  the videos in `media/`, and the placeholder READMEs in `bin/` and
+  `prebuilt/`.
 - Programs at pages other than 8 and 16, header scanning, the union-of-masks
   erase and its ordering, boot selection by generation, the fake header for
   V1/legacy programs (they get the same defaults directly).

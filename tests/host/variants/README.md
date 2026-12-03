@@ -6,7 +6,7 @@ Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
 # Earlier versions of the download code, kept to show what the tests catch
 
 `make test` builds the host tests three times. Against the current
-`toboot/dfu.c` and `toboot/toboot.c` all tests must pass; against the files
+`src/dfu.c` and `src/toboot.c` all tests must pass; against the files
 here, tests must fail. The files are used unmodified and kept as files so
 that `make test` works from a source tarball without git.
 
@@ -20,7 +20,7 @@ that `make test` works from a source tarball without git.
   the flash-address hook the tests need (upstream's `toboot.c` reads flash
   at absolute addresses); `v1/toboot.c` differs from upstream's only in
   which header it selects to boot.
-* `v1/`: `toboot/dfu.c`, `toboot/toboot.c` and `toboot/toboot-internal.h`
+* `v1/`: `dfu.c`, `toboot.c` and `toboot-internal.h`
   of toboot-strict.1 (`v2.0-rc7+toboot-strict.1`, commit `0ed0930`):
   union of the erase masks of all headers, header pages erased last, block
   0 first and consecutive blocks. `dfu.c` carries the MIT notice plus the

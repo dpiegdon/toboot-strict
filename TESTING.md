@@ -10,7 +10,7 @@ Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
     make test       # needs gcc with ASan/UBSan and make
     make release    # runs the tests again and checks the release images
 
-`make test` builds the real `toboot/dfu.c` and `toboot/toboot.c` for the host, against a simulated
+`make test` builds the real `src/dfu.c` and `src/toboot.c` for the host, against a simulated
 EFM32 flash controller and 64 KiB of NOR flash ([tests/host/](tests/host/)), and drives them
 through the same entry points the USB code uses. Each bootloader session runs in its own process,
 so a power cut can be simulated after any USB request and at any flash operation. A page whose
@@ -46,7 +46,7 @@ The same tests then run against upstream's `dfu.c` and against toboot-strict.1, 
 [tests/host/variants/](tests/host/variants/); both must fail. That README lists which tests fail
 on which and why.
 
-`make release` also runs [tests/verify_release.py](tests/verify_release.py), which checks the
+`make release` also runs [tools/verify_release.py](tools/verify_release.py), which checks the
 bootloader's size and product string, that the updater is linked at 0x4000 with a Toboot V2
 header naming page 16, that it carries a byte-identical copy of the bootloader with the right
 length and xxHash and passes the updater's own checks, and the DFU suffix.
@@ -55,7 +55,7 @@ length and xxHash and passes the updater's own checks, and the DFU suffix.
 
 With the key in bootloader mode and freshly plugged in:
 
-    python3 tests/check_dfu_erase.py
+    python3 tests/hw/check_dfu_erase.py
 
 It needs pyusb (`pip install pyusb`) and libusb-1.0. It reads the product string and sends
 requests that toboot-strict refuses without writing anything; on toboot-strict.2 it must end
@@ -83,10 +83,10 @@ step is less destructive than the next, and a problem should show at the earlies
    (`... (2) ...`) means the updater started three times and refused to write each time (its
    checks of the image or of the watchdog failed): the old bootloader is intact and the updater
    is still installed; report it.
-3. **Rules, writing nothing:** `python3 tests/check_dfu_erase.py`. Expected: probe A refused,
+3. **Rules, writing nothing:** `python3 tests/hw/check_dfu_erase.py`. Expected: probe A refused,
    "behaves like toboot-strict.2", "OK: the toboot-strict.2 block-0 rules hold". **Stop** on
    anything else.
-4. **Erase timing:** `python3 tests/check_dfu_erase.py --erase-test`. Expected: at least 56
+4. **Erase timing:** `python3 tests/hw/check_dfu_erase.py --erase-test`. Expected: at least 56
    GETSTATUS answered dfuDNBUSY, about 1.1 to 1.6 s in total (56 page erases of about 20 ms
    plus USB). **Stop** if it takes over 3 s, if the device drops off the bus during the erase
    (a watchdog reset), or if fewer than 56 busy answers are counted.

@@ -11,7 +11,7 @@
   so that upstream Toboot, toboot-strict.1 and toboot-strict.2 all install
   it at page 16 (for toboot-strict.2 this is checked against a model of its
   block-0 rule); it carries a byte-identical copy of the bootloader with the
-  correct length and xxHash, laid out the way booster/main.c expects, and
+  correct length and xxHash, laid out the way updater/main.c expects, and
   passes the booster's own checks of the payload (size within pages 0..7,
   plausible vectors).
 * The .dfu file is the .bin plus a valid DFU suffix for 1209:70b1.
@@ -46,7 +46,7 @@ def _rotl(x, r):
 
 
 def xxh32(data, seed=0):
-    """Reference XXH32 (little-endian input), as in booster/xxhash.c."""
+    """Reference XXH32 (little-endian input), as in updater/xxhash.c."""
     n = len(data)
     i = 0
     if n >= 16:

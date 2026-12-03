@@ -4,7 +4,7 @@
 #   make test      host-side unit tests (tests/host): must pass on the current
 #                  sources and fail on the earlier dfu.c versions kept there
 #   make release   build Toboot and the self-installing (boosted) updater into
-#                  release/, verify them (tests/verify_release.py) and run the
+#                  release/, verify them (tools/verify_release.py) and run the
 #                  host tests, which also download the new updater image
 #   make clean     remove all build output
 #
@@ -26,21 +26,21 @@ test:
 	$(MAKE) -C tests/host test
 
 release:
-	$(MAKE) -C toboot clean
-	$(MAKE) -C toboot $(REPRO)
-	$(MAKE) -C booster clean
-	$(MAKE) -C booster $(REPRO)
-	cc -O2 -Wall -Wextra -o booster/make-booster booster/make-booster.c
+	$(MAKE) -C src clean
+	$(MAKE) -C src $(REPRO)
+	$(MAKE) -C updater clean
+	$(MAKE) -C updater $(REPRO)
+	cc -O2 -Wall -Wextra -o updater/make-booster updater/make-booster.c
 	rm -rf $(RELEASE)
 	mkdir -p $(RELEASE)
-	cp toboot/toboot.bin  $(RELEASE)/$(NAME).bin
-	cp toboot/toboot.elf  $(RELEASE)/$(NAME).elf
-	cp toboot/toboot.ihex $(RELEASE)/$(NAME).ihex
-	cd booster && ./make-booster ../toboot/toboot.bin ../$(RELEASE)/$(NAME)-boosted.bin
+	cp src/toboot.bin  $(RELEASE)/$(NAME).bin
+	cp src/toboot.elf  $(RELEASE)/$(NAME).elf
+	cp src/toboot.ihex $(RELEASE)/$(NAME).ihex
+	cd updater && ./make-booster ../src/toboot.bin ../$(RELEASE)/$(NAME)-boosted.bin
 	cp $(RELEASE)/$(NAME)-boosted.bin $(RELEASE)/$(NAME)-boosted.dfu
 	dfu-suffix --vid 0x1209 --pid 0x70b1 --add $(RELEASE)/$(NAME)-boosted.dfu
-	python3 tests/verify_release.py --name $(NAME) --version '$(TOBOOT_VERSION)' \
-		--booster booster/booster.bin --booster-elf booster/booster.elf $(RELEASE)
+	python3 tools/verify_release.py --name $(NAME) --version '$(TOBOOT_VERSION)' \
+		--booster updater/booster.bin --booster-elf updater/booster.elf $(RELEASE)
 	$(MAKE) -C tests/host test
 	# Only after every check has passed, so a failed run leaves no
 	# complete-looking release directory.
@@ -50,8 +50,8 @@ release:
 	@cat $(RELEASE)/SHA256SUMS
 
 clean:
-	$(MAKE) -C toboot clean
-	$(MAKE) -C booster clean
+	$(MAKE) -C src clean
+	$(MAKE) -C updater clean
 	$(MAKE) -C tests/host clean
-	rm -f booster/make-booster
+	rm -f updater/make-booster
 	rm -rf $(RELEASE)

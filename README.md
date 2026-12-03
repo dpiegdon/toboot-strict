@@ -150,7 +150,7 @@ simulated flash, with power cuts at every flash operation, and check
 independently that nothing is written before everything is erased and that
 nothing incomplete can start. The same tests run against Toboot's code and
 must fail there. [TESTING.md](TESTING.md) describes them, a script that checks
-the rules on a real key (`tests/check_dfu_erase.py`), and a test plan for
+the rules on a real key (`tests/hw/check_dfu_erase.py`), and a test plan for
 hardware.
 
 ### Versioning
@@ -169,7 +169,7 @@ The USB stack, the start-up code and the updater are Toboot's; the download
 rules, the boot decision and the tests are new.
 
 The whole is distributed under the GNU General Public License, version 3
-([LICENSE](LICENSE)); `toboot/toboot-api.h` is Apache-2.0, and several files
+([LICENSE](LICENSE)); `src/toboot-api.h` is Apache-2.0, and several files
 carry their own compatible notices. [LICENSES.md](LICENSES.md) has the
 file-by-file list, what a distributor of source and binaries has to do, and
 the open questions.

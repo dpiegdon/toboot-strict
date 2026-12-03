@@ -97,7 +97,7 @@ and 28) that no RAM address has.
 
 ## Updating the bootloader itself
 
-The bootloader cannot rewrite itself. An updater ("booster", [booster/](booster/)) is installed
+The bootloader cannot rewrite itself. An updater ("booster", [updater/](updater/)) is installed
 like any program; when it runs, it checks the bootloader image it carries (size, vectors, xxHash),
 erases pages 0 to 7, writes the new bootloader, erases its own first page and resets into the new
 bootloader. The updater of this fork is a page-16 program, so **the same file installs toboot-
@@ -130,7 +130,7 @@ entry below 0x4000.
 * Erase masks and generation numbers are ignored; applications can no longer keep data across an
   update, and only one program can be installed.
 * Page-16 programs must not erase or rewrite page 8 (0x2000 to 0x23FF): the marker there is what
-  makes them bootable. Toboot's old API (API-1.0.md) allowed using the space between 0x2000 and
+  makes them bootable. Toboot's old API (version 1.0) allowed using the space between 0x2000 and
   0x4000; with toboot-strict an application that erases page 8 is no longer started.
 * The bootloader can still be entered by the boot token in RAM (even with `lock_entry`), after
   three failed boots (`boot_count` at 0x20000004 must be cleared by the application), when no

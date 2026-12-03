@@ -3,7 +3,7 @@
  * Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
  *
  * Simulated EFM32HG flash controller, flash image, USB request layer and
- * security oracle for the host-side unit tests of toboot/dfu.c.
+ * security oracle for the host-side unit tests of src/dfu.c.
  */
 #ifndef HOST_SIM_H
 #define HOST_SIM_H

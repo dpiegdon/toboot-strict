@@ -35,7 +35,7 @@ Only one program is installed at a time.
 
 A program's first page starts with its vector table (initial stack pointer at offset 0, reset
 vector at offset 4). At offset 0x94, right after the EFM32HG's 37 vectors, is the header, a
-`struct toboot_configuration` ([toboot/toboot-api.h](toboot/toboot-api.h)):
+`struct toboot_configuration` ([src/toboot-api.h](src/toboot-api.h)):
 
 ````c++
 struct toboot_configuration {
@@ -170,7 +170,7 @@ is never started at page 16 (there is no marker).
   Storage pages need not be part of the image; if they are, as 0xFF, they cost download time but
   no flash writes.
 * **Must not** write to or erase pages 0 to 7. (It could; no bootloader can prevent a running
-  program from rewriting flash. Doing so breaks the key. The updater in [booster/](booster/) is
+  program from rewriting flash. Doing so breaks the key. The updater in [updater/](updater/) is
   the one program meant to do it.)
 * A page-16 program **must not** erase page 8 or write its first word: the marker there is what
   makes it bootable.

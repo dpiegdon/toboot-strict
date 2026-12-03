@@ -2,33 +2,23 @@
 *.swo
 *~
 .vscode
+__pycache__/
 
-toboot/.obj
-toboot/toboot.bin
-toboot/toboot.elf
-toboot/toboot.ihex
+src/.obj
+src/toboot.bin
+src/toboot.elf
+src/toboot.ihex
+src/toboot.dfu
 
-booster/.obj
-booster/booster.bin
-booster/booster.elf
-booster/booster.ihex
-booster/make-booster
-
-tests/secure-erase/pass-1/.obj/
-tests/secure-erase/pass-1/secure-erase-pass1.bin
-tests/secure-erase/pass-1/secure-erase-pass1.elf
-tests/secure-erase/pass-1/secure-erase-pass1.ihex
-
-tests/secure-erase/pass-2/.obj/
-tests/secure-erase/pass-2/secure-erase-pass2.bin
-tests/secure-erase/pass-2/secure-erase-pass2.elf
-tests/secure-erase/pass-2/secure-erase-pass2.ihex
-toboot/toboot.dfu
+updater/.obj
+updater/booster.bin
+updater/booster.elf
+updater/booster.ihex
+updater/make-booster
 
 tests/host/build/
 tests/host/build-upstream/
 tests/host/build-v1/
-__pycache__/
 
 # Output of `make release`
 /release/

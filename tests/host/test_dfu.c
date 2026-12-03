@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
  *
- * Host-side unit tests for toboot/dfu.c (with toboot/toboot.c), driven
+ * Host-side unit tests for src/dfu.c (with src/toboot.c), driven
  * through the same entry points that usb_dev.c uses.  See sim.c for the
  * flash model and the invariants (I1..I6) checked on every flash operation
  * and at every power cut.

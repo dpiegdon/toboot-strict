@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
 #
-# Host-side unit tests for toboot/dfu.c and toboot/toboot.c.
+# Host-side unit tests for src/dfu.c and src/toboot.c.
 #
-#   make test     build and run the tests against the sources in ../../toboot
+#   make test     build and run the tests against the sources in ../../src
 #                 (all must pass), then against the earlier versions in
 #                 variants/ (upstream Toboot, toboot-strict.1), where tests
 #                 must fail.  No git needed.
@@ -13,7 +13,7 @@
 # "toboot-internal.h") picks up the right file: a quoted #include always
 # searches the including file's own directory first.
 
-TOBOOT    := ../../toboot
+TOBOOT    := ../../src
 CC        ?= gcc
 SAN       := -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 CFLAGS    := -std=gnu11 -g -O1 -Wall -Wextra $(SAN) -Ishim -I$(TOBOOT)

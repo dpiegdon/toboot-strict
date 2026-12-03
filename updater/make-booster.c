@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
         return 11;
     }
 
-    // toboot-strict: the checks booster/main.c makes before it writes
+    // toboot-strict: the checks updater/main.c makes before it writes
     // anything (it would refuse such a payload on the device).
     {
         uint32_t sp, entry;

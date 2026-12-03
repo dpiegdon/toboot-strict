@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 David Piegdon <dgit@piegdon.de>
  *
- * Forced into the host build of toboot/toboot.c: flash offsets are resolved
+ * Forced into the host build of src/toboot.c: flash offsets are resolved
  * against the simulated flash image instead of address 0 (see TB_FLASH_ADDR
  * in toboot.c).
  */
